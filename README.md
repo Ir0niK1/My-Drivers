@@ -30,8 +30,16 @@ Un pilote du fabricant passe avant celui de Windows Update. Les fabricants de ca
 - `MyDrivers.exe --demo` : données fictives, rien n'est installé.
 - `MyDrivers.exe --rapport fichier.txt` : analyse seule, sans fenêtre.
 
+- `MyDrivers.exe --captures dossier` : enregistre une image de chaque écran, avec les données fictives.
+
+## Musique
+
+Pendant la mise à jour, l'application joue en boucle le premier fichier audio du dossier Musique de Windows dont le nom contient « Nightcall » (.m4a, .mp3, .wav, .wma, .flac, .aac). Le bouton « Musique » permet d'en choisir un autre ou de couper le son. Aucun morceau n'est fourni. Sans fichier, l'application reste silencieuse.
+
 ## Fabriquer
 
 Sous Windows, double-clic sur `compiler.bat` (aucun outil à installer). Sous Linux, `sh build.sh`.
 
 `Tests.exe` lance les tests. `Tests.exe --reseau` vérifie en plus que les serveurs des fabricants répondent toujours au bon format, sans rien télécharger ni installer.
+
+Polices embarquées, licences dans `polices/` : Barlow (SIL Open Font License) et Yellowtail (Apache 2.0).

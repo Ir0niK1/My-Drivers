@@ -57,6 +57,13 @@ static class Tests
         V(a.Mises.Count == 1 && a.Mises[0].Titre == "neuf" && a.Composants[0].Etat == Etat.MiseAJour, "un pilote plus ancien n'est jamais proposé");
         V(new MajPilote { Titre = "Lenovo - Firmware - 1.2" }.Firmware && !new MajPilote { Titre = "Intel - net - 23" }.Firmware, "firmware repéré");
         V(Moteur.Rapport(Demo.Creer()).Contains("Aucun pilote installé"), "rapport");
+        string dm = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mydrivers-" + Guid.NewGuid()), sous = System.IO.Path.Combine(dm, "Kavinsky");
+        System.IO.Directory.CreateDirectory(sous);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(dm, "nightcall.txt"), ""); System.IO.File.WriteAllText(System.IO.Path.Combine(dm, "autre.mp3"), "");
+        V(Musique.Trouver(dm) == "" && Musique.Trouver("") == "", "musique : rien si aucun fichier audio ne convient");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(sous, "Kavinsky - NightCall.M4A"), "");
+        V(Musique.Trouver(dm).EndsWith("NightCall.M4A"), "musique : trouvée dans le dossier Musique");
+        System.IO.Directory.Delete(dm, true);
         Fabricant();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");

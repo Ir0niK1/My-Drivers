@@ -483,6 +483,9 @@ namespace MesPilotes
             catch (Exception) { return false; }
         }
 
+        /// <summary>À mettre à vrai pour s'arrêter après le pilote en cours.</summary>
+        public static volatile bool Arreter;
+
         /// <summary>Installe un par un : un échec n'empêche pas les suivants. Renvoie vrai si un redémarrage est nécessaire.</summary>
         public static bool Installer(List<MajPilote> choix, List<ResultatMaj> bilan, Action<string, int> dire)
         {
@@ -491,7 +494,7 @@ namespace MesPilotes
             string dossier = null;
             try
             {
-                for (int i = 0; i < choix.Count; i++)
+                for (int i = 0; i < choix.Count && !Arreter; i++)
                 {
                     var m = choix[i];
                     int debut = i * 100 / choix.Count;

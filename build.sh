@@ -8,5 +8,7 @@ REF="-nostdlib -noconfig"
 for d in mscorlib System System.Core System.Drawing System.Windows.Forms System.Management Microsoft.CSharp System.Web.Extensions System.Xml System.IO.Compression; do REF="$REF -r:$R/$d.dll"; done
 # Version 5 du langage : celle du compilateur fourni avec Windows (compiler.bat).
 OPT="-nologo -langversion:5 -utf8output -codepage:65001 $REF"
-$CSC $OPT -optimize+ -target:winexe -platform:anycpu -win32icon:app.ico -win32manifest:app.manifest -out:MyDrivers.exe Moteur.cs Fabricants.cs Fenetre.cs
-$CSC $OPT -target:exe -main:Tests -out:Tests.exe Moteur.cs Fabricants.cs Fenetre.cs Tests.cs
+SRC="Moteur.cs Fabricants.cs Fenetre.cs Decor.cs Musique.cs"
+for f in Barlow-Regular Barlow-Medium Barlow-SemiBold Yellowtail-Regular; do OPT="$OPT -resource:polices/$f.ttf,$f.ttf"; done
+$CSC $OPT -optimize+ -target:winexe -platform:anycpu -win32icon:app.ico -win32manifest:app.manifest -out:MyDrivers.exe $SRC
+$CSC $OPT -target:exe -main:Tests -out:Tests.exe $SRC Tests.cs
