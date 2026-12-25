@@ -335,6 +335,8 @@ static class Tests
         using (var r = new Reserve(liste, (x, avance) => { faits++; return ""; }, x => true)) { System.Threading.Thread.Sleep(100); }
         V(faits == 0, "arrêt demandé : plus de téléchargement"); Moteur.Arreter = false;
 
+        if (System.IO.Path.DirectorySeparatorChar == '\\') Boutons();
+
         // Le film de la route : la boucle entière, et les trois arrêts au matin
         V(Film.Nombre == 90, "route : " + Film.Nombre + " images");
         using (var film = new Film())
@@ -361,6 +363,36 @@ static class Tests
                 V(!d.Scene(0).IsEmpty && d.Scene(1).Height < d.Scene(0).Height && t.Image.GetPixel(v[0] / 2, v[1] - 5).ToArgb() == Decor.Bord.ToArgb(), "décor " + v[0] + " x " + v[1]);
             }
         }
+    }
+
+    /// <summary>
+    /// Windows peut demander à un bouton de se redessiner pendant que le décor se calcule. S'il échoue une seule fois,
+    /// il reste barré d'une croix rouge jusqu'à la fermeture.
+    /// </summary>
+    static void Boutons()
+    {
+        string bilan = ""; int images = 0;
+        var fil = new System.Threading.Thread(() =>
+        {
+            var tout = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            using (var f = new Fenetre(true))
+            {
+                f.Show(); System.Windows.Forms.Application.DoEvents();
+                var avancer = typeof(Fenetre).GetMethod("Avancer", tout, null, new[] { typeof(double) }, null);
+                var etat = typeof(System.Windows.Forms.Control).GetMethod("GetState", tout);
+                var c = System.Diagnostics.Stopwatch.StartNew();
+                while (c.ElapsedMilliseconds < 9000 && bilan == "")
+                {
+                    foreach (System.Windows.Forms.Control b in f.Controls) if (b is Bouton) b.Invalidate();
+                    avancer.Invoke(f, new object[] { 0.03 }); images++;
+                    if (images % 5 == 0) System.Windows.Forms.Application.DoEvents();
+                    foreach (System.Windows.Forms.Control b in f.Controls) if ((bool)etat.Invoke(b, new object[] { 0x400000 })) bilan += b.AccessibleName + " ; ";
+                }
+            }
+        });
+        fil.SetApartmentState(System.Threading.ApartmentState.STA); fil.Start(); fil.Join();
+        if (bilan != "") Console.WriteLine("::error title=Boutons barres::" + bilan + "apres " + images + " images");
+        V(bilan == "" && images > 50, "boutons redessinés pendant le calcul du décor (" + images + " images)");
     }
 
     static void Zip(string f, string entree)
