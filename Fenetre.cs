@@ -317,7 +317,7 @@ namespace MesPilotes
         {
             if (!scene) aRefaire = false;
             if (moment.Logo == null) moment.Logo = Couche(P(377), P(89), g => { using (var b = new SolidBrush(Decor.Rose)) g.DrawString("My Drivers", F("Yellowtail", 34), b, P(Bord), P(13), StringFormat.GenericTypographic); });
-            if (moment.Accueil == null) moment.Accueil = Couche(ClientSize.Width, ClientSize.Height, Textes);
+            if (moment.Accueil == null) { moment.Accueil = Couche(ClientSize.Width, ClientSize.Height, Textes); moment.Accueil.Ombrer(Sol - P(8), P(8)); }
             float m = Aller(montee);
             moment.Route = route; moment.Vitesse = (float)vitesse; moment.Jour = Decor.Doux(jour); moment.Monte = m; moment.Progres = progres;
             moment.ForceAccueil = Math.Max(0, 1 - 2.4f * m) * Decor.Doux(apparition); moment.ForcePage = Decor.Doux((m - 0.25f) / 0.6f);

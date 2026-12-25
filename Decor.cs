@@ -71,6 +71,28 @@ namespace MesPilotes
             b.UnlockBits(d);
         }
 
+        /// <summary>Une ombre floue derrière les textes, pour qu'ils restent lisibles devant les enseignes. Jusqu'à la ligne bas.</summary>
+        public void Ombrer(int bas, int rayon)
+        {
+            bas = Math.Min(bas, H); int l = Math.Min(L, L / 2 + 4 * rayon), n = 2 * rayon + 1;
+            var a = new int[l * bas]; var b = new int[l * bas];
+            for (int y = 0; y < bas; y++) for (int x = 0; x < l; x++) a[y * l + x] = (int)((uint)Points[y * L + x] >> 24);
+            for (int passe = 0; passe < 2; passe++)
+            {
+                for (int y = 0; y < bas; y++) { int s = 0; for (int x = -rayon; x < l; x++) { if (x + rayon < l) s += a[y * l + x + rayon]; if (x > rayon) s -= a[y * l + x - rayon - 1]; if (x >= 0) b[y * l + x] = s / n; } }
+                for (int x = 0; x < l; x++) { int s = 0; for (int y = -rayon; y < bas; y++) { if (y + rayon < bas) s += b[(y + rayon) * l + x]; if (y > rayon) s -= b[(y - rayon - 1) * l + x]; if (y >= 0) a[y * l + x] = s / n; } }
+            }
+            for (int y = 0; y < bas; y++)
+            {
+                for (int x = 0; x < l; x++)
+                {
+                    int o = Math.Min(160, a[y * l + x] * 5 / 2), i = y * L + x, c = Points[i], t = (int)((uint)c >> 24);
+                    if (o > 1) Points[i] = (t + o * (255 - t) / 255) << 24 | (c & 0xFFFFFF);
+                }
+                debut[y] = 0; fin[y] = Math.Max(fin[y], l);
+            }
+        }
+
         /// <summary>Pose la ligne y de ce calque sur une ligne de la fenêtre. force va de 0 à 256.</summary>
         public void Poser(int y, int[] ligne, int force)
         {
@@ -194,7 +216,7 @@ namespace MesPilotes
         /// <summary>La route, agrandie à la taille de la fenêtre, assombrie là où il y a du texte, avec le reflet des lampadaires sur le verre.</summary>
         void Paysage(int[] film, int lignes, float monte, float ou, float lampe, float jour)
         {
-            for (int x = 0; x < vl; x++) ombre[x] = ombreX[x] + (int)((228 - ombreX[x]) * 0.38f * jour);   // au matin, il fait plus clair partout
+            for (int x = 0; x < vl; x++) ombre[x] = ombreX[x] + (int)((228 - ombreX[x]) * 0.6f * jour);   // au matin, il fait plus clair partout
             // Le reflet : une bande oblique, à peine visible, qui traverse le pare-brise avec chaque lampadaire.
             float centre = (1.25f - 1.5f * ou) * vl, largeur = 0.10f * vl;
             for (int i = 0; i < reflet.Length; i++)
@@ -207,7 +229,7 @@ namespace MesPilotes
             {
                 for (int y = lignes * b / bandes; y < lignes * (b + 1) / bandes; y++)
                 {
-                    float s = Math.Max(0, Math.Min(Film.H - 1.01f, (y + 0.5f + coupe + monte) / zoom)); int k = (int)((s - (int)s) * 256), l1 = (int)s * Film.L, l2 = l1 + Film.L, i = y * vl, fond = ombreY[y], biais = y * 5 / 8, g0 = (y * 1319) & 4095;
+                    float s = Math.Max(0, Math.Min(Film.H - 1.01f, (y + 0.5f + coupe + monte) / zoom)); int k = (int)((s - (int)s) * 256), l1 = (int)s * Film.L, l2 = l1 + Film.L, i = y * vl, fond = ombreY[y] + (int)((256 - ombreY[y]) * 0.6f * jour), biais = y * 5 / 8, g0 = (y * 1319) & 4095;
                     for (int x = 0; x < vl; x++, i++)
                     {
                         int c = colonne[x], p = poids[x], a1 = film[l1 + c], a2 = film[l1 + c + 1], b1 = film[l2 + c], b2 = film[l2 + c + 1];

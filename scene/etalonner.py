@@ -29,7 +29,7 @@ def etalonner(x, matin=False):
     vif = q * (q.max(2, keepdims=True) > .35)
     lueur = sum(p * agrandir(flou(vif, max(1, int(r * e / 4))), h, l) for r, p in ((7, .10), (26, .075), (90, .055)))
     x = x + lueur * (.35 if matin else 1.0)
-    x = x * 1.25
+    x = x * (1.6 if matin else 1.25)
     film = lambda v: np.clip((v * (2.51 * v + .03)) / (v * (2.43 * v + .59) + .14), 0, 1)
     # Une lumière très forte garde sa couleur au lieu de virer au blanc.
     m = x.max(2, keepdims=True) + 1e-6; x = (.86 * x / m * film(m) + .14 * film(x)) ** (1 / 2.2)

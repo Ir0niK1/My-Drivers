@@ -42,7 +42,7 @@ namespace MesPilotes
         {
             aVenir += dt * force * max * 0.09;
             while (aVenir >= 1) { aVenir--; if (gouttes.Count < max) gouttes.Add(Neuve()); }
-            float seche = (0.012f + 0.03f * vitesse + 0.9f * (1 - force)) * u * dt;
+            float seche = (0.012f + 0.03f * vitesse + 2.6f * (1 - force)) * u * dt;
             float reste = Math.Max(0, 1 - dt * (0.42f + 1.2f * (1 - force)));
             for (int i = 0; i < eau.Length; i++) eau[i] *= reste;
             for (int i = 0; i < gouttes.Count; i++)
