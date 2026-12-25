@@ -18,3 +18,7 @@ Turn off the monthly check in "Options", then delete `MyDrivers.exe` and `C:\Pro
 ## Build
 
 On Windows, run `compiler.bat` (uses the compiler included with Windows). On Linux, `sh build.sh`. Bundled fonts: Barlow (SIL Open Font License) and Yellowtail (Apache 2.0), see `polices/`.
+
+## License
+
+Copyright (C) 2026 Ir0niK1. My Drivers is free software under the GNU GPL, version 3 or later (see `LICENSE`), with no warranty. The fonts keep their own licenses.

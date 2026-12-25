@@ -7,7 +7,7 @@ La SignPath Foundation signe gratuitement des projets open source. Windows affic
 | Condition | État |
 |---|---|
 | Dépôt public | À faire, après le test sur un vrai PC |
-| Licence approuvée par l'OSI, sans version payante | À choisir par le propriétaire |
+| Licence approuvée par l'OSI, sans version payante | Fait : GPL, version 3 ou ultérieure |
 | Application déjà publiée, avec une page qui la décrit | Page prête dans `docs/`, pas en ligne |
 | Projet entretenu et déjà un peu connu | Le point incertain : un projet tout neuf peut être refusé |
 | Fabrication automatique et vérifiable | GitHub Actions fabrique déjà l'exe |

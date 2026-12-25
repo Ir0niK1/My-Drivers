@@ -88,3 +88,7 @@ Sous Windows, double-clic sur `compiler.bat` (aucun outil à installer). Sous Li
 `Tests.exe` lance les tests. `Tests.exe --reseau` vérifie en plus que les serveurs des fabricants répondent toujours au bon format, sans rien télécharger ni installer. `Tests.exe --installation` pose de vrais pilotes sur un faux périphérique : à ne lancer que sur une machine jetable, comme celles de GitHub.
 
 Polices embarquées, licences dans `polices/` : Barlow (SIL Open Font License) et Yellowtail (Apache 2.0).
+
+## Licence
+
+Copyright (C) 2026 Ir0niK1. My Drivers est un logiciel libre sous licence GNU GPL, version 3 ou ultérieure (voir `LICENSE`), fourni sans aucune garantie. Les polices gardent leur propre licence.
