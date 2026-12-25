@@ -67,7 +67,7 @@ namespace MesPilotes
         public Decor(float ech, int pixelsLarge, int pixelsHaut)
         {
             this.ech = ech; large = pixelsLarge / ech; haut = pixelsHaut / ech; dy = Math.Max(0, (haut - H) / 2); VX = 700 * large / L;
-            halo = Halo(256);
+            halo = Halo(512);   // grand et flou : l'agrandir au plus simple ne se voit pas et coûte bien moins
             planche.AddBezier(0, 486, large / 3, 462, large * 2 / 3, 462, large, 486);
             planche.AddLine(large, haut, 0, haut); planche.CloseFigure();
         }
@@ -228,7 +228,7 @@ namespace MesPilotes
             cible.Copier(g, f0, (int)Math.Round(monte * ech));
             g.TranslateTransform(0, -(int)Math.Round(monte * ech));
             g.ScaleTransform(ech, ech); g.TranslateTransform(0, dy);
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
             // Ligne centrale : même vitesse que les lampadaires, vue en perspective (taille = 1 / distance).
             double f = route / 0.8 - Math.Floor(route / 0.8);
             using (var b = new SolidBrush(Color.FromArgb(204, 242, 227, 200)))
