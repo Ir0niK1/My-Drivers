@@ -22,18 +22,24 @@ static class Tests
             P("NET", "Intel Wi-Fi 6 AX200", "Intel", "23.100.0.4", @"PCI\VEN_8086&DEV_2723&SUBSYS_00848086&REV_1A"),
             P("BLUETOOTH", "Intel Bluetooth", "Intel Corporation", "23.40.0.2", @"USB\VID_8087&PID_0029&REV_0001"),
             P("NET", "Realtek PCIe GbE", "Realtek", "10.50.511.2021", @"PCI\VEN_10EC&DEV_8168&SUBSYS_7C911462"));
+        a.FabricantCarte = "ASUSTeK COMPUTER INC."; a.ModeleCarte = "PRIME B550M-A";
+        a.Pilotes.Add(Asus("MEDIA", "Realtek Semiconductor Corp.", "6.0.9235.1", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10438797"));
+        a.Pilotes.Add(Asus("SYSTEM", "Advanced Micro Devices", "5.12.0.38", @"PCI\VEN_1022&DEV_790B&SUBSYS_87C01043"));
+        a.Pilotes.Add(Asus("SYSTEM", "INTEL", "10.1.46.3", @"PCI\VEN_8086&DEV_7A06&SUBSYS_7D991462"));
+        a.Composants.Add(new Composant { Categorie = "Processeur", Nom = "AMD Ryzen 7 7800X3D" });
         Fabricants.Chercher(a, Console.WriteLine); Fabricants.Departager(a); Moteur.Marquer(a);
         foreach (var m in a.Mises.Where(m => m.Mode == ModeInstall.Cab))
             Fabricants.LireLien(Reseau.Texte("https://www.catalog.update.microsoft.com/DownloadDialog.aspx", Reseau.Microsoft, Fabricants.DemandeLien(m.UpdateId)), m);
         foreach (var m in a.Mises) Console.WriteLine(m.Source + " | " + m.Titre + " | " + m.Url + " " + m.Arguments + " | " + m.Empreinte);
         foreach (var t in a.Avertissements) Console.WriteLine("! " + t);
-        V(a.Avertissements.Count == 0 && a.Mises.Count == 5 && a.Mises.All(m => Reseau.HoteOfficiel(m.Url, m.Domaines)), "les 5 pilotes sont trouvés en ligne");
+        V(a.Avertissements.Count == 0 && a.Mises.Count == 8 && a.Mises.All(m => Reseau.HoteOfficiel(m.Url, m.Domaines)), "les 8 pilotes sont trouvés en ligne");
         return ko;
     }
 
     static int Main(string[] args)
     {
         if (args.Contains("--reseau")) return EnLigne();
+        if (args.Contains("--installation")) return Installation();
         V(Moteur.VersionNvidia("32.0.15.6192") == "561.92", "version NVIDIA");
         V(Moteur.VersionNvidia("bizarre") == "bizarre", "version NVIDIA illisible");
         V(Moteur.DateWmi("20260909000000.******+***") == new DateTime(2026, 9, 9), "date WMI");
@@ -65,6 +71,7 @@ static class Tests
         V(Musique.Trouver(dm).EndsWith("NightCall.M4A"), "musique : trouvée dans le dossier Musique");
         System.IO.Directory.Delete(dm, true);
         Fabricant();
+        Nouveautes();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
         return ko;
@@ -145,6 +152,118 @@ static class Tests
         V(Fabricants.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c exit 5", false, 1) == 5, "code de retour d'un installateur");
         var a = Moteur.Detecter(x => { });
         V(a.Build > 10000 && a.Composants.Any(c => c.Categorie == "Processeur") && a.Pilotes.Count > 0, "détection réelle : " + a.Composants.Count + " lignes");
+    }
+
+    static Composant Asus(string classe, string four, string version, string id)
+    { return new Composant { Categorie = classe, Classe = classe, Nom = four, Fournisseur = four, Version = version, Etat = Etat.Rien, Ids = new List<string> { id } }; }
+
+    static void Nouveautes()
+    {
+        var son = Asus("MEDIA", "Realtek Semiconductor Corp.", "6.0.9235.1", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10438797");
+        var lan = Asus("NET", "Realtek", "10.50.511.2021", @"PCI\VEN_10EC&DEV_8168&SUBSYS_87D71043");
+        V(CarteMere.Convient("Audio", "Realtek Audio Driver", "6.0.9888.1", son) && !CarteMere.Convient("Audio", "Realtek USB Audio", "6.3.9600.2342", son) && !CarteMere.Convient("LAN", "Realtek LAN", "6.0.9999.1", son), "ASUS : bon pilote audio");
+        V(CarteMere.Convient("LAN", "Realtek RTL8111H LAN driver", "1168.27.50.919", lan) && !CarteMere.Convient("LAN", "RTL 8125 LAN driver", "1125.31.50.603", lan) && !CarteMere.Convient("LAN", "Intel I226 LAN", "10.99.1.1", lan), "ASUS : bonne puce réseau");
+        var liste = Fabricants.Json("{\"Product\":[{\"PDId\":\"1\",\"PDName\":\"PRIME B550M-A (WI-FI)\"},{\"PDId\":\"2\",\"PDName\":\"PRIME B550M-A\"}]}");
+        V(Fabricants.Chaine(CarteMere.TrouverCarte(liste, "PRIME B550M-A"), "PDId") == "2" && CarteMere.TrouverCarte(liste, "PRIME B550M") == null, "ASUS : nom exact de la carte");
+        V(CarteMere.Adresse("/pub/a.zip?model=X Y") == "https://dlcdnets.asus.com/pub/a.zip" && CarteMere.Adresse("https://pirate.fr/a.zip") == null && CarteMere.Adresse("/a.exe") == null, "ASUS : adresse des fichiers");
+        var amd = CarteMere.LireChipsetAmd("<a href=\"https://drivers.amd.com/drivers/amd_chipset_software_8.11.26.148.exe\">");
+        V(amd != null && amd.Version == "8.11.26.148" && amd.Chipset, "chipset AMD");
+        var ci = Asus("SYSTEM", "INTEL", "10.1.46.3", @"PCI\VEN_8086&DEV_7A06&SUBSYS_7D991462");
+        V(Fabricants.IdChipsetIntel(ci) == @"PCI\VEN_8086&DEV_7A06" && Fabricants.IdChipsetIntel(Asus("SYSTEM", "Intel", "2413.5.67.0", ci.Ids[0])) == null, "chipset Intel : pas le moteur de gestion");
+
+        var s = new Sauvegarde { Id = Guid.NewGuid().ToString("N"), Nom = "é", Source = "NVIDIA", Titre = "T 2", Remis = true, Appareils = new List<AncienPilote> { new AncienPilote { HardwareId = son.Ids[0], Inf = "oem1.inf" } } };
+        var l = Retour.Decoder(Retour.Coder(new List<Sauvegarde> { s, new Sauvegarde { Id = @"..\..\x" } }));
+        V(l.Count == 1 && l[0].Nom == "é" && l[0].Appareils[0].Inf == "oem1.inf", "journal des anciens pilotes");
+        var m = new MajPilote { Titre = "T 2", Source = "NVIDIA", Appareils = new List<Composant> { son } };
+        bool retire = Retour.DejaRetire(m, l); m.Titre = "T 3";
+        V(retire && !Retour.DejaRetire(m, l), "une version retirée n'est pas reposée d'office, la suivante oui");
+
+        V(Veille.LireVersion("2.3.0\n", "2.2.0") == "2.3.0" && Veille.LireVersion("2.2.0", "2.2.0") == "" && Veille.LireVersion("<html>9.9", "2.2.0") == "", "nouvelle version de l'application");
+        V(!System.IO.File.Exists("version.txt") || System.IO.File.ReadAllText("version.txt").Trim() == Veille.Version, "version.txt suit l'application");
+        V(Veille.Annonce(0, "") == "" && Veille.Annonce(2, "").StartsWith("2 nouveaux"), "annonce mensuelle");
+        var x = new System.Xml.XmlDocument(); x.LoadXml(Veille.Xml(@"C:\a & b\x.exe", "S-1-5-18", new DateTime(2026, 1, 31)).Replace("encoding=\"UTF-16\"", ""));
+        V(x.GetElementsByTagName("Day")[0].InnerText == "28" && x.GetElementsByTagName("Command")[0].InnerText == @"C:\a & b\x.exe", "tâche mensuelle");
+
+        string dz = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mydrivers-" + Guid.NewGuid().ToString("N")); System.IO.Directory.CreateDirectory(dz);
+        Zip(dz + "/bon.zip", "WIN11/64/a.inf"); Zip(dz + "/mal.zip", "../../pirate.inf"); Zip(dz + "/vide.zip", "setup.exe");
+        Fabricants.Deballer(dz + "/bon.zip", dz + "/x");
+        V(System.IO.File.Exists(dz + "/x/WIN11/64/a.inf") && Refuse(() => Fabricants.Deballer(dz + "/mal.zip", dz + "/y")) && Refuse(() => Fabricants.Deballer(dz + "/vide.zip", dz + "/z")), "archives : rien ne sort du dossier");
+        System.IO.Directory.Delete(dz, true);
+    }
+
+    static void Zip(string f, string entree)
+    {
+        using (var z = new System.IO.Compression.ZipArchive(System.IO.File.Create(f), System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new System.IO.StreamWriter(z.CreateEntry(entree).Open())) w.Write("x");
+    }
+
+    // ---------------------------------------------------------------- Tests.exe --installation : seulement sur une machine jetable (GitHub)
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct InfoAppareil { public int Taille; public Guid Classe; public int Instance; public IntPtr Reserve; }
+    [System.Runtime.InteropServices.DllImport("setupapi.dll", SetLastError = true)]
+    static extern IntPtr SetupDiCreateDeviceInfoList(ref Guid classe, IntPtr fenetre);
+    [System.Runtime.InteropServices.DllImport("setupapi.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool SetupDiCreateDeviceInfoW(IntPtr liste, string nom, ref Guid classe, string description, IntPtr fenetre, int options, ref InfoAppareil info);
+    [System.Runtime.InteropServices.DllImport("setupapi.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool SetupDiSetDeviceRegistryPropertyW(IntPtr liste, ref InfoAppareil info, int propriete, byte[] valeur, int taille);
+    [System.Runtime.InteropServices.DllImport("setupapi.dll", SetLastError = true)]
+    static extern bool SetupDiCallClassInstaller(int fonction, IntPtr liste, ref InfoAppareil info);
+
+    static void CreerAppareil(string hardwareId)
+    {
+        var classe = new Guid("4d36e97d-e325-11ce-bfc1-08002be10318");
+        IntPtr l = SetupDiCreateDeviceInfoList(ref classe, IntPtr.Zero);
+        var i = new InfoAppareil { Taille = System.Runtime.InteropServices.Marshal.SizeOf(typeof(InfoAppareil)) };
+        byte[] id = System.Text.Encoding.Unicode.GetBytes(hardwareId + "\0\0");
+        if (!SetupDiCreateDeviceInfoW(l, "System", ref classe, "Appareil de test My Drivers", IntPtr.Zero, 1, ref i) || !SetupDiSetDeviceRegistryPropertyW(l, ref i, 1, id, id.Length) || !SetupDiCallClassInstaller(0x19, l, ref i))
+            throw new System.ComponentModel.Win32Exception();
+    }
+
+    static Composant Lire(string id)
+    {
+        using (var q = new System.Management.ManagementObjectSearcher("SELECT DeviceName, HardWareID, DriverVersion, DriverProviderName, InfName FROM Win32_PnPSignedDriver"))
+            foreach (System.Management.ManagementBaseObject o in q.Get())
+                if (id.Equals(Convert.ToString(o["HardWareID"]), StringComparison.OrdinalIgnoreCase))
+                    return new Composant { Categorie = "Chipset et carte mère", Classe = "SYSTEM", Nom = Convert.ToString(o["DeviceName"]), Fournisseur = Convert.ToString(o["DriverProviderName"]), Version = Convert.ToString(o["DriverVersion"]), Inf = Convert.ToString(o["InfName"]), Etat = Etat.Rien, Ids = new List<string> { id } };
+        return null;
+    }
+
+    static int Installation()
+    {
+        // Un faux élément de chipset Intel, avec les vrais pilotes du catalogue Microsoft.
+        const string id = @"PCI\VEN_8086&DEV_7A06";
+        CreerAppareil(id);
+        var a = Moteur.Detecter(t => { });
+        var lignes = Fabricants.LireCatalogue(Reseau.Texte("https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id), Reseau.Microsoft, null));
+        var vieux = lignes.Where(l => l.Version == "10.1.46.3").ToList();
+        var ancien = Fabricants.Choisir(vieux, new Composant { Etat = Etat.Probleme }, a);
+        Console.WriteLine("ancien : " + (ancien == null ? "introuvable" : ancien.Titre + ", " + ancien.Produits));
+        var pose = new MajPilote { Source = "Catalogue Microsoft", Mode = ModeInstall.Cab, UpdateId = ancien.Id, Version = ancien.Version, Titre = "ancien", Domaines = Reseau.Microsoft, Ids = new List<string> { id }, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 } };
+        var bilan = new List<ResultatMaj>();
+        Moteur.Installer(new List<MajPilote> { pose }, bilan, (t, p) => { });
+        var avant = Lire(id);
+        V(bilan[0].Ok && avant != null && avant.Version == "10.1.46.3", "pose d'un vrai pilote : " + bilan[0].Erreur + (avant == null ? "" : avant.Version + " " + avant.Inf));
+
+        var b = new Analyse { Build = a.Build, VersionWindows = a.VersionWindows, Pilotes = new List<Composant> { avant } }; b.Composants = Moteur.Regrouper(b.Pilotes);
+        Fabricants.Chercher(b, Console.WriteLine); Moteur.Relier(b, Retour.Lire());
+        foreach (var t in b.Avertissements) Console.WriteLine("! " + t);
+        V(b.Mises.Count == 1 && !b.Mises[0].APart, "la mise à jour est trouvée");
+        bilan.Clear(); Moteur.Installer(b.Mises, bilan, (t, p) => { });
+        var apres = Lire(id);
+        V(bilan[0].Ok && Fabricants.Comparer(apres.Version, avant.Version) > 0, "mise à jour réelle : " + avant.Version + " vers " + apres.Version + " " + bilan[0].Erreur);
+
+        var j = Retour.Lire();
+        V(j.Count == 1 && j[0].Avant == avant.Version, "ancien pilote gardé");
+        Retour.Remettre(j[0]);
+        V(Lire(id).Version == avant.Version, "retour en arrière : " + Lire(id).Version);
+        Moteur.Relier(b, Retour.Lire());
+        V(b.Mises[0].Retire, "la version retirée n'est plus proposée d'office");
+
+        Veille.Activer(); V(Veille.Active(), "vérification mensuelle activée");
+        Veille.Couper(); V(!Veille.Active(), "vérification mensuelle coupée");
+        Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
+        return ko;
     }
 
     static string Paquet(string nom, string version, string fichier, string id)

@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Détecte les composants du PC et met à jour leurs pilotes")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -35,6 +35,8 @@ namespace MesPilotes
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Contains("--verifier") && !Veille.Verifier()) return;
+            Veille.RafraichirCopie();
             int p = Array.IndexOf(args, "--captures");
             var f = new Fenetre(p >= 0 || args.Contains("--demo"));
             if (p >= 0 && p + 1 < args.Length) f.Captures(args[p + 1]);
@@ -158,7 +160,7 @@ namespace MesPilotes
         readonly Musique musique = new Musique();
         readonly Bitmap trame;                       // la fenêtre telle qu'affichée ; les boutons s'en servent comme fond
         readonly System.Windows.Forms.Timer images = new System.Windows.Forms.Timer { Interval = 33 };
-        readonly Bouton principal, second, analyser, rapport, details, son, page, reduire, fermer;
+        readonly Bouton principal, second, analyser, rapport, details, options, son, page, reduire, fermer;
         readonly Panel choix = new Panel();
         Action actionPrincipale, actionSeconde;
 
@@ -197,6 +199,7 @@ namespace MesPilotes
             details = Creer(Bouton.Genre.Lien, "Lire la suite", () => MessageBox.Show(this, texte, Text));
             analyser = Creer(Bouton.Genre.Lien, "Analyser de nouveau", Lancer);
             rapport = Creer(Bouton.Genre.Lien, "Rapport", Enregistrer);
+            options = Creer(Bouton.Genre.Lien, "Options", Options);
             page = Creer(Bouton.Genre.Lien, "Nightcall", () => { try { Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = Musique.PageNightcall }); } catch (Exception e) { MessageBox.Show(this, e.Message, Text); } });
             page.AccessibleName = "Ouvrir la page de Nightcall";
             son = Creer(Bouton.Genre.Lien, "Musique", Son);
@@ -376,6 +379,7 @@ namespace MesPilotes
             details.Location = new Point(x, P(378));
             rapport.Location = new Point(P(1006) - rapport.Width, P(624));
             analyser.Location = new Point(rapport.Left - P(12) - analyser.Width, P(624));
+            options.Location = new Point(analyser.Left - P(12) - options.Width, P(624));
         }
 
         /// <summary>Change tout l'écran d'un coup. Un bouton sans texte est caché.</summary>
@@ -386,7 +390,8 @@ namespace MesPilotes
             principal.Visible = bouton != null; if (bouton != null) principal.Text = bouton; actionPrincipale = action;
             second.Visible = autre != null; if (autre != null) second.Text = autre; actionSeconde = actionAutre;
             details.Visible = TexteTropLong();
-            analyser.Visible = !occupe; rapport.Visible = !occupe && analyse != null;
+            analyser.Visible = !occupe; rapport.Visible = !occupe && analyse != null; options.Visible = !occupe;
+            options.Text = analyse != null && analyse.NouvelleVersion != "" ? "Nouvelle version" : "Options";
             Placer(); Rafraichir(); Bouger();
         }
 
@@ -465,14 +470,14 @@ namespace MesPilotes
             EnFond(() =>
             {
                 Analyse a = demo ? Demo.Creer() : Moteur.Detecter(Dire);
-                if (!demo) Moteur.ChercherMises(a, Dire); else Thread.Sleep(2500);
+                if (!demo) { Moteur.ChercherMises(a, Dire); a.NouvelleVersion = Veille.NouvelleVersion(); } else Thread.Sleep(2500);
                 Sur(() => analyse = a);
             }, Accueil);
         }
 
         void Accueil()
         {
-            var normales = analyse.Mises.Where(m => !m.Firmware).ToList();
+            var normales = analyse.Mises.Where(m => !m.APart).ToList();
             int n = normales.Count, f = analyse.Mises.Count - n, p = analyse.Composants.Count(c => c.Etat == Etat.Probleme);
             bool souci = analyse.ErreurWindowsUpdate != "" || analyse.Avertissements.Count > 0 || p > 0;
             var s = new List<string>();
@@ -481,7 +486,8 @@ namespace MesPilotes
             if (analyse.ErreurWindowsUpdate != "") s.Add(analyse.ErreurWindowsUpdate);
             foreach (var t in analyse.Avertissements) s.Add(t + ".");
             if (p > 0) s.Add(p == 1 ? "1 périphérique ne fonctionne pas correctement." : p + " périphériques ne fonctionnent pas correctement.");
-            if (f > 0) s.Add((f == 1 ? "1 firmware à part" : f + " firmwares à part") + ", dans « Choisir ».");
+            if (f > 0) s.Add((f == 1 ? "1 autre est à cocher toi-même" : f + " autres sont à cocher toi-même") + ", dans « Choisir ».");
+            if (analyse.NouvelleVersion != "") s.Add("My Drivers " + analyse.NouvelleVersion + " est sortie.");
             Libre(n == 0 && !souci ? 1 : 0);
             pied = n > 0 ? "Installer vaut accord avec les licences des pilotes." : "";
             colonnes = n > 0 ? Colonnes(normales, -1, null) : Resume();
@@ -600,7 +606,7 @@ namespace MesPilotes
             colonnes = Colonnes(liste, liste.Count, bilan);
             string titre = ok == liste.Count ? "C'est bon,\ntu peux y aller" : ok > 0 ? "Presque\narrivé" : reste == liste.Count ? "On n'est\npas parti" : "Ça n'a pas\nmarché";
             if (redemarrer) Montrer(titre, string.Join("\n", s), "Redémarrer", Redemarrer, null, null);
-            else Montrer(titre, string.Join("\n", s), "Vérifier", Lancer, null, null);
+            else Montrer(titre, string.Join("\n", s), "Vérifier", Lancer, ok > 0 && Anciens().Any(x => !x.Remis) ? "Revenir en arrière" : null, EcranRetour);
             analyser.Visible = !redemarrer;   // avant le redémarrage, l'analyse verrait encore les anciennes versions
             ActiveControl = rapport;          // pas de redémarrage sur un appui involontaire
         }
@@ -609,6 +615,76 @@ namespace MesPilotes
         {
             if (demo) { Lancer(); return; }
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/r /t 5") { UseShellExecute = false, CreateNoWindow = true });
+        }
+
+        // ---------------------------------------------------------------- Options et retour en arrière
+
+        void Options()
+        {
+            var m = new ContextMenuStrip { Font = Font };
+            if (analyse != null && analyse.NouvelleVersion != "") m.Items.Add("Télécharger My Drivers " + analyse.NouvelleVersion, null, (s, e) => Essayer(() => Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = "\"" + Veille.Telechargement + "\"" })));
+            bool active = !demo && Veille.Active();
+            var mois = new ToolStripMenuItem("Chercher de nouveaux pilotes chaque mois") { Checked = active, Enabled = !demo };
+            mois.Click += (s, e) => Essayer(() =>
+            {
+                if (active) { Veille.Couper(); return; }
+                Veille.Activer();
+                MessageBox.Show(this, "C'est réglé. Une fois par mois, My Drivers cherchera tout seul et te préviendra s'il y a du nouveau. Il n'installera rien sans toi.", Text);
+            });
+            m.Items.Add(mois);
+            m.Items.Add(new ToolStripMenuItem("Revenir en arrière…", null, (s, e) => EcranRetour()) { Enabled = Anciens().Count > 0 });
+            m.Closed += (s, e) => BeginInvoke((Action)(() => m.Dispose()));
+            m.Show(options, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+        }
+
+        void Essayer(Action a) { try { a(); } catch (Exception e) { MessageBox.Show(this, Moteur.Message(e), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); } }
+
+        List<Sauvegarde> Anciens() { return demo ? Demo.Anciens() : Retour.Lire(); }
+
+        void EcranRetour()
+        {
+            while (choix.Controls.Count > 0) choix.Controls[0].Dispose();
+            var t = Texte("Remettre un ancien pilote", "Barlow Medium", 34, Decor.Ivoire, 0); t.Location = new Point(P(36), P(18)); choix.Controls.Add(t);
+            var bas = P(512) - P(76);
+            var liste = Defile(P(40), P(84), P(960), bas - P(84));
+            foreach (var x in Anciens())
+            {
+                var s = x;
+                var ligne = new Panel { Size = new Size(P(930), P(62)), BackColor = Decor.Bord, Margin = new Padding(0) };
+                var nom = Texte(Court(s.Nom), "Barlow SemiBold", 17, Decor.Ivoire, 0); nom.Location = new Point(0, P(6)); ligne.Controls.Add(nom);
+                var info = Texte((s.Remis ? "Version " + s.Avant + " remise" : (s.Apres == "" ? "Remettre la version " + s.Avant : s.Apres + " vers " + s.Avant)) + ", mise à jour du " + s.Date, "Barlow", 15, s.Remis ? Vert : RoseClair, 0);
+                info.Location = new Point(0, P(30)); ligne.Controls.Add(info);
+                if (!s.Remis)
+                {
+                    var b = new Bouton(ech, Bouton.Genre.Lien, "Remettre") { ForeColor = Decor.Ivoire };
+                    b.AccessibleName = "Remettre l'ancien pilote : " + s.Nom;
+                    b.Location = new Point(ligne.Width - b.Width - P(6), P(9)); b.Click += (o, e) => Reculer(s); ligne.Controls.Add(b);
+                }
+                liste.Controls.Add(ligne);
+            }
+            choix.Controls.Add(liste);
+            var note = Texte("L'ancien pilote est gardé sur ce PC. Internet n'est pas nécessaire.", "Barlow", 15, Gris, 0); note.Location = new Point(P(36), bas + P(30)); choix.Controls.Add(note);
+            var retour = new Bouton(ech, Bouton.Genre.Lien, "Retour") { ForeColor = Decor.Ivoire };
+            retour.Location = new Point(P(1006) - retour.Width, bas + P(18));
+            retour.Click += (o, e) => { choix.Visible = false; Rafraichir(); };
+            choix.Controls.Add(retour);
+            choix.Visible = true; choix.BringToFront();
+            Rafraichir();
+        }
+
+        void Reculer(Sauvegarde s)
+        {
+            if (MessageBox.Show(this, "Remettre la version " + s.Avant + " pour « " + Court(s.Nom) + " » ?\n\nL'écran, le son ou le réseau peuvent couper un instant.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Occupe(); installationEnCours = true; colonnes = new List<Colonne>();
+            Montrer("Marche\narrière", "Je remets l'ancien pilote. Garde le PC allumé.", null, null, null, null);
+            bool redemarrer = false;
+            EnFond(() => { if (demo) Thread.Sleep(2000); else redemarrer = Retour.Remettre(s); }, () =>
+            {
+                Libre(1); colonnes = new List<Colonne> { new Colonne { Type = "Remis", Nom = Court(s.Nom), Etat = "Version " + s.Avant, Teinte = Vert } };
+                string texte = "L'ancien pilote est revenu. My Drivers ne reproposera pas cette mise à jour d'office.";
+                if (redemarrer) { Montrer("C'est\nremis", texte + "\nRedémarre pour terminer.", "Redémarrer", Redemarrer, null, null); analyser.Visible = false; ActiveControl = rapport; }
+                else Montrer("C'est\nremis", texte, "Vérifier", Lancer, null, null);
+            });
         }
 
         // ---------------------------------------------------------------- Écran « Choisir » : tout le PC
@@ -641,7 +717,7 @@ namespace MesPilotes
                 foreach (var m in analyse.Mises)
                 {
                     var c = Moteur.Cibles(analyse, m).FirstOrDefault();
-                    var l = new Ligne(ech, Court(m.Firmware || c == null ? m.Titre : c.Nom), m.Firmware ? "Firmware : avancé" : Changement(m, c), (m.Source == "Catalogue Microsoft" ? "Microsoft" : m.Source) + (m.Taille > 1000000 ? ", " + Moteur.Octets(m.Taille) : ""), !m.Firmware) { Width = P(588), Tag = m };
+                    var l = new Ligne(ech, Court(m.Firmware || c == null ? m.Titre : c.Nom), m.Firmware ? "Firmware : avancé" : m.Retire ? "Retiré par toi" : Changement(m, c), (m.Source == "Catalogue Microsoft" ? "Microsoft" : m.Source) + (m.Taille > 1000000 ? ", " + Moteur.Octets(m.Taille) : ""), !m.APart) { Width = P(588), Tag = m };
                     l.CheckedChanged += (s, e) => installer.Enabled = lignes.Any(x => x.Checked);
                     lignes.Add(l); gauche.Controls.Add(l);
                 }
@@ -706,7 +782,7 @@ namespace MesPilotes
                 if ((DateTime.Now - t0).TotalSeconds > 60) Environment.Exit(3);
                 if (etape == 0 && occupe && vitesse > 0.5) photo("0-analyse.png");
                 else if (etape == 1 && !occupe && !images.Enabled) { photo("1-avant.png"); Choisir(); }
-                else if (etape == 2) { photo("2-choisir.png"); choix.Visible = false; actionPrincipale(); }
+                else if (etape == 2) { photo("2-choisir.png"); EcranRetour(); photo("5-retour.png"); etape--; choix.Visible = false; actionPrincipale(); }
                 else if (etape == 3 && progres > 0.4f) photo("3-pendant.png");
                 else if (etape == 4 && !occupe && !images.Enabled) { photo("4-fin.png"); t.Stop(); Close(); }
             };
@@ -717,6 +793,15 @@ namespace MesPilotes
     /// <summary>Données fictives pour voir l'interface sans toucher au PC (MyDrivers.exe --demo).</summary>
     public static class Demo
     {
+        public static List<Sauvegarde> Anciens()
+        {
+            return new List<Sauvegarde>
+            {
+                new Sauvegarde { Id = "1", Nom = "NVIDIA GeForce RTX 3060", Avant = "561.09", Apres = "621.47", Date = "25/12/2026 15:10" },
+                new Sauvegarde { Id = "2", Nom = "Intel(R) Wi-Fi 6 AX201", Avant = "22.80.1.1", Apres = "23.170.0.1", Date = "25/12/2026 15:12", Remis = true }
+            };
+        }
+
         public static Analyse Creer()
         {
             var a = new Analyse { Ordinateur = "PC de démonstration", Windows = "Microsoft Windows 11 Famille (26200)" };

@@ -23,11 +23,13 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.0";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.2";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };
         public static readonly string[] Amd = { "amd.com" };
+        public static readonly string[] Asus = { "asus.com" };
+        public static readonly string[] GitHub = { "raw.githubusercontent.com" };
         public static readonly string[] Microsoft = { "update.microsoft.com", "windowsupdate.com", "delivery.mp.microsoft.com" };
 
         public static bool HoteOfficiel(string url, string[] domaines)
@@ -184,15 +186,15 @@ namespace MesPilotes
             return ids.Where(i => Regex.IsMatch(i, "(DEV|PID)_", RegexOptions.IgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        static object Json(string s) { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }.DeserializeObject(s); }
+        public static object Json(string s) { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }.DeserializeObject(s); }
 
-        static object Champ(object o, string nom)
+        public static object Champ(object o, string nom)
         {
             var d = o as IDictionary<string, object>; object v;
             return d != null && d.TryGetValue(nom, out v) ? v : null;
         }
-        static string Chaine(object o, string nom) { return Convert.ToString(Champ(o, nom), CultureInfo.InvariantCulture) ?? ""; }
-        static IEnumerable<object> Suite(object o)
+        public static string Chaine(object o, string nom) { return Convert.ToString(Champ(o, nom), CultureInfo.InvariantCulture) ?? ""; }
+        public static IEnumerable<object> Suite(object o)
         {
             var e = o as IEnumerable;
             return e == null || o is string || o is IDictionary<string, object> ? new object[0] : e.Cast<object>();
@@ -210,6 +212,8 @@ namespace MesPilotes
             if (pil.Any(p => p.Ids.Any(i => Regex.IsMatch(i, "VEN_8086|VID_8087", RegexOptions.IgnoreCase)))) Essayer(a, dire, "Intel", () => ChercherIntel(a));
             var amd = pil.FirstOrDefault(p => p.Classe.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase) && p.Ids.Any(i => i.StartsWith(@"PCI\VEN_1002", StringComparison.OrdinalIgnoreCase)));
             if (amd != null) Essayer(a, dire, "AMD", () => ChercherAmd(a, amd));
+            if (CarteMere.ChipsetAmd(a)) Essayer(a, dire, "Chipset AMD", () => CarteMere.ChercherChipsetAmd(a));
+            if (CarteMere.EstAsus(a)) Essayer(a, dire, "ASUS", () => CarteMere.ChercherAsus(a));
             Essayer(a, dire, "Catalogue Microsoft", () => ChercherCatalogue(a, dire));
         }
 
@@ -427,7 +431,7 @@ namespace MesPilotes
             return lignes.Where(l => l.Version != "" && Produit(l.Produits, a) >= 0
                     && !Regex.IsMatch(l.Titre + " " + l.Classe, @"\b(firmware|bios|uefi)\b", RegexOptions.IgnoreCase)
                     && (p.Etat == Etat.Probleme || (marque.Length > 1 && l.Titre.StartsWith(marque, StringComparison.OrdinalIgnoreCase) && famille(l.Version) == famille(p.Version)
-                        && Comparer(l.Version, p.Version) > 0 && !(l.Date.HasValue && p.Date.HasValue && l.Date < p.Date))))
+                        && Comparer(l.Version, p.Version) > 0 && !(l.Date.HasValue && p.Date.HasValue && l.Date.Value.Year > 1990 && l.Date < p.Date))))
                 .OrderByDescending(l => l.Version, Comparer<string>.Create(Comparer)).ThenByDescending(l => Produit(l.Produits, a)).FirstOrDefault();
         }
 
@@ -441,19 +445,29 @@ namespace MesPilotes
             return v.Count == 0 ? -1 : v.Max();
         }
 
+        /// <summary>Un élément du chipset Intel (pilote « 10.1.x »). Son identifiant sans SUBSYS suffit : ce pilote est le même sur toutes les cartes mères.</summary>
+        public static string IdChipsetIntel(Composant p)
+        {
+            if (!p.Classe.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || p.Fournisseur.IndexOf("intel", StringComparison.OrdinalIgnoreCase) < 0 || !p.Version.StartsWith("10.1.")) return null;
+            var m = p.Ids.Select(i => Regex.Match(i, @"^PCI\\VEN_8086&DEV_[0-9A-F]{4}", RegexOptions.IgnoreCase)).FirstOrDefault(x => x.Success);
+            return m == null ? null : m.Value;
+        }
+
+        static string IdCatalogue(Composant p) { return p.Etat == Etat.Probleme ? IdPrecis(p) : IdChipsetIntel(p) ?? IdPrecis(p); }
+
         static readonly string[] ClassesCatalogue = { "MEDIA", "NET", "BLUETOOTH", "HDC", "SCSIADAPTER", "USB", "CAMERA", "IMAGE", "BIOMETRIC" };
 
         static void ChercherCatalogue(Analyse a, Action<string> dire)
         {
-            var aVoir = a.Pilotes.Where(p => IdPrecis(p) != null && !p.Ids.Any(a.AJour.Contains) && !a.Mises.Any(m => m.Source != "Windows Update" && m.Ids.Intersect(p.Ids, StringComparer.OrdinalIgnoreCase).Any())
-                && (p.Etat == Etat.Probleme || (p.Fournisseur.IndexOf("microsoft", StringComparison.OrdinalIgnoreCase) < 0 && ClassesCatalogue.Contains(p.Classe.ToUpperInvariant()))))
-                .GroupBy(p => IdPrecis(p), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).Take(20).ToList();
+            var aVoir = a.Pilotes.Where(p => IdCatalogue(p) != null && !p.Ids.Any(a.AJour.Contains) && !a.Mises.Any(m => m.Source != "Windows Update" && m.Ids.Intersect(p.Ids, StringComparer.OrdinalIgnoreCase).Any())
+                && (p.Etat == Etat.Probleme || (p.Fournisseur.IndexOf("microsoft", StringComparison.OrdinalIgnoreCase) < 0 && (ClassesCatalogue.Contains(p.Classe.ToUpperInvariant()) || IdChipsetIntel(p) != null))))
+                .GroupBy(p => IdCatalogue(p), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(p => IdChipsetIntel(p) == null ? 0 : 1).Take(40).ToList();
             int n = 0;
             foreach (var p in aVoir)
             {
                 dire("Catalogue Microsoft (" + (++n) + "/" + aVoir.Count + ") : " + p.Nom + "…");
-                var l = Choisir(LireCatalogue(Reseau.Texte(Catalogue + "Search.aspx?q=" + Uri.EscapeDataString(IdPrecis(p)), Reseau.Microsoft, null)), p, a);
-                if (l == null) continue;
+                var l = Choisir(LireCatalogue(Reseau.Texte(Catalogue + "Search.aspx?q=" + Uri.EscapeDataString(IdCatalogue(p)), Reseau.Microsoft, null)), p, a);
+                if (l == null) { if (IdChipsetIntel(p) != null) a.AJour.UnionWith(Precis(p.Ids)); continue; }
                 var deja = a.Mises.FirstOrDefault(m => m.UpdateId.Equals(l.Id, StringComparison.OrdinalIgnoreCase));
                 if (deja != null) { deja.Ids = deja.Ids.Union(Precis(p.Ids), StringComparer.OrdinalIgnoreCase).ToList(); continue; }
                 a.Mises.Add(new MajPilote
@@ -494,7 +508,7 @@ namespace MesPilotes
                 return directs.Any(d => d.Ids.Contains(m.HardwareId, StringComparer.OrdinalIgnoreCase));
             });
             // Le réseau en dernier : une coupure ne gêne plus les téléchargements. AMD demande un clic : tout à la fin.
-            a.Mises = a.Mises.OrderBy(m => m.Mode == ModeInstall.Fenetre ? 2 : Reseau_(a, m) ? 1 : 0).ToList();
+            a.Mises = a.Mises.OrderBy(m => m.Chipset ? 3 : m.Mode == ModeInstall.Fenetre ? 2 : Reseau_(a, m) ? 1 : 0).ToList();
         }
 
         static bool Reseau_(Analyse a, MajPilote m)
@@ -549,20 +563,22 @@ namespace MesPilotes
             string sous = Path.Combine(dossier, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(sous);
             try
             {
-                string f = Path.Combine(sous, m.Mode == ModeInstall.Cab ? "pilote.cab" : NomFichier(m.Url));
+                string f = Path.Combine(sous, m.Mode == ModeInstall.Cab ? "pilote.cab" : m.Mode == ModeInstall.Zip ? "pilote.zip" : NomFichier(m.Url));
                 dire("Téléchargement", 0);
                 Reseau.Fichier(m.Url, m.Domaines, m.Referer, f, (r, t) => dire("Téléchargement (" + Moteur.Octets(r) + (t > 0 ? " sur " + Moteur.Octets(t) : "") + ")", t > 0 ? 0.6 * r / t : 0.3));
                 dire("Vérification", 0.6);
                 if (m.Empreinte != "" && !EmpreinteOk(f, m.Empreinte)) throw new InvalidOperationException("Le fichier téléchargé est abîmé ou modifié : il n'a pas été lancé.");
 
                 int code;
-                if (m.Mode == ModeInstall.Cab)
+                if (m.Mode == ModeInstall.Cab || m.Mode == ModeInstall.Zip)
                 {
                     string x = Path.Combine(sous, "x"); Directory.CreateDirectory(x);
                     dire("Installation", 0.7);
-                    if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException("Archive illisible.");
+                    if (m.Mode == ModeInstall.Zip) Deballer(f, x);
+                    else if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException("Archive illisible.");
                     // pnputil refuse les pilotes non signés et garde l'ancien s'il convient mieux.
                     code = Lancer(Systeme("pnputil.exe"), "/add-driver \"" + Path.Combine(x, "*.inf") + "\" /subdirs /install", false, 20);
+                    if (code == 259 && m.Mode == ModeInstall.Zip) return false;   // plusieurs pilotes dans l'archive : c'est la version relue qui compte
                     if (code == 259) throw new InvalidOperationException("Windows a gardé le pilote actuel, qui convient mieux.");
                 }
                 else
@@ -576,6 +592,23 @@ namespace MesPilotes
                 return false;
             }
             finally { try { Directory.Delete(sous, true); } catch (Exception) { } }
+        }
+
+        /// <summary>Sort l'archive sans jamais écrire hors du dossier prévu.</summary>
+        public static void Deballer(string zip, string dossier)
+        {
+            string racine = Path.GetFullPath(dossier).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar; bool inf = false;
+            using (var z = new ZipArchive(File.OpenRead(zip)))
+                foreach (var e in z.Entries)
+                {
+                    if (e.Name == "") continue;
+                    string c = Path.GetFullPath(Path.Combine(racine, e.FullName));
+                    if (!c.StartsWith(racine, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Archive piégée : rien n'a été installé.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(c));
+                    using (var s = e.Open()) using (var t = new FileStream(c, FileMode.Create)) s.CopyTo(t);
+                    inf |= c.EndsWith(".inf", StringComparison.OrdinalIgnoreCase);
+                }
+            if (!inf) throw new InvalidOperationException("Aucun pilote dans l'archive.");
         }
 
         public static string NomFichier(string url)

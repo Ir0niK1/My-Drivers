@@ -14,14 +14,14 @@ namespace MesPilotes
 
     public class Composant
     {
-        public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "";
+        public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "", Inf = "";
         public DateTime? Date;
         public Etat Etat = Etat.Info;
         public List<string> Ids = new List<string>();
         public List<Composant> Membres = new List<Composant>();   // périphériques réunis sur cette ligne
     }
 
-    public enum ModeInstall { WindowsUpdate, Programme, Fenetre, Cab }
+    public enum ModeInstall { WindowsUpdate, Programme, Fenetre, Cab, Zip }
 
     /// <summary>Un pilote à installer, venant de Windows Update ou d'un fabricant.</summary>
     public class MajPilote
@@ -34,6 +34,11 @@ namespace MesPilotes
         public List<string> Ids = new List<string>();   // périphériques concernés (hors Windows Update)
         public DateTime? Date;
         public long Taille;
+        public List<Composant> Appareils = new List<Composant>();   // les périphériques eux-mêmes, pour pouvoir revenir en arrière
+        public bool Chipset;                     // logiciel de chipset AMD, dont la version se lit ailleurs
+        public bool Retire;                      // l'utilisateur est déjà revenu en arrière sur cette version
+        /// <summary>Jamais installé d'office : à cocher dans « Choisir ».</summary>
+        public bool APart { get { return Firmware || Retire; } }
         public object Com;                       // objet IUpdate de Windows
         public bool Firmware
         {
@@ -53,7 +58,7 @@ namespace MesPilotes
 
     public class Analyse
     {
-        public string Ordinateur = "", Windows = "", ErreurWindowsUpdate = "", VersionAmd = "", VersionWindows = "";
+        public string Ordinateur = "", Windows = "", ErreurWindowsUpdate = "", NouvelleVersion = "", VersionAmd = "", VersionWindows = "", VersionChipsetAmd = "", FabricantCarte = "", ModeleCarte = "";
         public int Build;
         public bool X64 = true;
         public List<Composant> Composants = new List<Composant>();
@@ -198,7 +203,7 @@ namespace MesPilotes
             dire("Lecture des pilotes installés (cela peut prendre une minute)…");
             var bruts = new List<Composant>();
             var vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var o in Wmi("SELECT DeviceID, DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, Manufacturer FROM Win32_PnPSignedDriver"))
+            foreach (var o in Wmi("SELECT DeviceID, DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, Manufacturer, InfName FROM Win32_PnPSignedDriver"))
             {
                 string id = Txt(o, "DeviceID"), nom = Txt(o, "DeviceName"), classe = Txt(o, "DeviceClass"), four = Txt(o, "DriverProviderName");
                 bool panne = pannes.ContainsKey(id);
@@ -206,7 +211,7 @@ namespace MesPilotes
                 vus.Add(id);
                 var c = new Composant
                 {
-                    Nom = nom, Classe = classe, Fournisseur = four == "" ? Txt(o, "Manufacturer") : four,
+                    Nom = nom, Classe = classe, Inf = Txt(o, "InfName"), Fournisseur = four == "" ? Txt(o, "Manufacturer") : four,
                     Version = Txt(o, "DriverVersion"), Date = DateWmi(Txt(o, "DriverDate")),
                     Categorie = Categories.ContainsKey(classe) ? Categories[classe] : "Autre",
                     Etat = panne ? Etat.Probleme : Etat.Rien
@@ -224,7 +229,7 @@ namespace MesPilotes
                 });
 
             a.Pilotes = bruts;
-            a.VersionAmd = VersionAmd();
+            a.VersionAmd = VersionAmd(); a.VersionChipsetAmd = VersionChipsetAmd(); a.FabricantCarte = fabCarte; a.ModeleCarte = modeleCarte;
             a.Composants.AddRange(Regrouper(bruts));
             a.Outils = OutilsPour(fabPc, modelePc, fabCarte, modeleCarte, cpu, a.Composants);
             Marquer(a);
@@ -386,6 +391,7 @@ namespace MesPilotes
             RetirerPlusAnciens(a);
             Fabricants.Chercher(a, dire);
             Fabricants.Departager(a);
+            Relier(a, Retour.Lire());
             Marquer(a);
         }
 
@@ -420,6 +426,33 @@ namespace MesPilotes
             }
             catch (Exception) { }
             return "";
+        }
+
+        /// <summary>Version du logiciel de chipset AMD, lue dans la liste des programmes installés.</summary>
+        public static string VersionChipsetAmd()
+        {
+            foreach (string b in new[] { @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" })
+                try
+                {
+                    using (var k = Registry.LocalMachine.OpenSubKey(b))
+                        if (k != null) foreach (string n in k.GetSubKeyNames())
+                            using (var s = k.OpenSubKey(n))
+                                if (s != null && Regex.IsMatch(Convert.ToString(s.GetValue("DisplayName")), "^AMD[_ ]Chipset[_ ](Software|Drivers)", RegexOptions.IgnoreCase))
+                                    return Convert.ToString(s.GetValue("DisplayVersion"));
+                }
+                catch (Exception) { }
+            return "";
+        }
+
+        /// <summary>Relie chaque pilote proposé aux périphériques qu'il va changer.</summary>
+        public static void Relier(Analyse a, List<Sauvegarde> journal)
+        {
+            foreach (var m in a.Mises)
+            {
+                m.Appareils = a.Pilotes.Where(p => m.Mode == ModeInstall.WindowsUpdate ? m.HardwareId != "" && p.Ids.Contains(m.HardwareId, StringComparer.OrdinalIgnoreCase)
+                    : p.Ids.Intersect(m.Ids, StringComparer.OrdinalIgnoreCase).Any()).ToList();
+                m.Retire = Retour.DejaRetire(m, journal);
+            }
         }
 
         public static IEnumerable<Composant> Cibles(Analyse a, MajPilote m)
@@ -501,8 +534,14 @@ namespace MesPilotes
                     var res = new ResultatMaj { Titre = m.Titre };
                     bilan.Add(res);
                     Action<string, double> avance = (t, part) => dire(t + " (" + (bilan.Count) + "/" + choix.Count + ") : " + m.Titre, debut + (int)(part * 100 / choix.Count));
+                    Sauvegarde avant = null;
                     try
                     {
+                        if (!m.Firmware)
+                        {
+                            avance("Copie de l'ancien pilote", 0);
+                            try { avant = Retour.Preparer(m); } catch (Exception) { }   // sans copie, il reste le point de restauration
+                        }
                         if (m.Mode == ModeInstall.WindowsUpdate)
                         {
                             if (session == null) { session = Creer("Microsoft.Update.Session"); session.ClientApplicationID = "MyDrivers"; }
@@ -517,9 +556,10 @@ namespace MesPilotes
                                 ? "Si la fenêtre AMD est encore ouverte, termine-la, puis relance l'analyse." : "L'installateur s'est terminé, mais la version n'a pas changé. Redémarre puis relance l'analyse.");
                         }
                         res.Ok = true;
+                        if (avant != null) { var garde = avant; avant = null; try { Retour.Garder(garde); } catch (Exception) { } }
                         if (res.ARedemarrer) redemarrer = true;
                     }
-                    catch (Exception e) { res.Erreur = Message(e); }
+                    catch (Exception e) { res.Erreur = Message(e); if (avant != null) Retour.Effacer(avant); }
                 }
             }
             finally { if (dossier != null) try { Directory.Delete(dossier, true); } catch (Exception) { } }
@@ -546,8 +586,9 @@ namespace MesPilotes
             return (bool)ri.RebootRequired;
         }
 
-        static bool VersionPosee(MajPilote m)
+        public static bool VersionPosee(MajPilote m)
         {
+            if (m.Chipset) return Fabricants.Comparer(VersionChipsetAmd(), m.Version) >= 0;
             if (m.Source == "AMD") return Fabricants.Comparer(VersionAmd(), m.Version) >= 0;
             var ids = new HashSet<string>(m.Ids, StringComparer.OrdinalIgnoreCase);
             foreach (var o in Wmi("SELECT HardWareID, DriverVersion FROM Win32_PnPSignedDriver"))
@@ -593,7 +634,7 @@ namespace MesPilotes
         public static string Rapport(Analyse a)
         {
             var s = new StringBuilder();
-            s.AppendLine("My Drivers, rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            s.AppendLine("My Drivers " + Veille.Version + ", rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
             s.AppendLine(a.Ordinateur); s.AppendLine(a.Windows); s.AppendLine();
             foreach (var c in a.Composants)
                 s.AppendLine(string.Join(" | ", new[] { c.Categorie, c.Nom, c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));
@@ -601,6 +642,8 @@ namespace MesPilotes
             foreach (var m in a.Mises) s.AppendLine("- " + m.Titre + " [" + m.Source + "]");
             foreach (var t in a.Avertissements) s.AppendLine("! " + t);
             if (a.ErreurWindowsUpdate != "") s.AppendLine("Windows Update : " + a.ErreurWindowsUpdate);
+            var j = Retour.Lire();
+            if (j.Count > 0) { s.AppendLine(); s.AppendLine("Anciens pilotes gardés :"); foreach (var v in j) s.AppendLine("- " + v.Nom + " : " + v.Avant + " vers " + v.Apres + ", " + v.Date + (v.Remis ? ", remis" : "")); }
             s.AppendLine(); s.AppendLine("Outils du fabricant :");
             foreach (var o in a.Outils) s.AppendLine("- " + o.Titre);
             return s.ToString();
