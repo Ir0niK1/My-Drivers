@@ -2,6 +2,8 @@
 
 Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes en un clic.
 
+**[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)**
+
 ## D'où viennent les pilotes
 
 | Source | Pour quoi | Installation |
