@@ -1,6 +1,6 @@
 # My Drivers
 
-Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes en un clic.
+Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes et les logiciels courants en un clic. Elle fait aussi un bilan de santé du PC.
 
 **[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)**
 
@@ -15,8 +15,27 @@ Application Windows en un seul fichier : elle détecte les composants du PC et m
 | AMD | Chipset des PC Ryzen, toutes cartes mères | L'installateur AMD s'ouvre : il faut y cliquer |
 | Catalogue Microsoft | Chipset Intel, toutes cartes mères, et pilotes déposés par les autres fabricants (Realtek, MediaTek...) | Silencieuse |
 | Windows Update | Le reste | Silencieuse |
+| winget (outil officiel de Windows) | Logiciels : navigateurs, Steam, VLC... | Silencieuse |
 
 Un pilote du fabricant passe avant celui de Windows Update. Les sites de MSI et de Gigabyte refusent les applications : My Drivers ouvre alors leur outil officiel ou leur page, surtout pour le son.
+
+Un pilote sorti depuis moins de 7 jours attend, le temps que ses bugs graves soient connus : il reste à cocher dans « Choisir ». Un périphérique en panne n'attend pas.
+
+Seuls les logiciels de tous les jours sont mis à jour d'office (liste en haut de `Logiciels.cs`). Les autres sont à cocher.
+
+## Bilan de santé
+
+« Santé du PC » lit l'état des disques, la place libre, les écrans bleus des 30 derniers jours, les températures que Windows connaît, la mémoire et la batterie. Rien n'est réparé ni envoyé. La température du processeur n'est pas lue : Windows ne la donne pas.
+
+## Pendant et après l'installation
+
+- Rien ne s'installe sur batterie, ni pendant un jeu (sauf si on insiste).
+- Ensuite, l'application vérifie que le son, l'écran, le réseau et le Bluetooth répondent encore, et propose l'ancien pilote sinon. Si un redémarrage est demandé, le test se fait à l'ouverture suivante.
+- « Options », puis « Historique » : ce qui a été installé, quand, et l'ancienne version.
+
+## Demander de l'aide
+
+« Aide » prépare un résumé à copier ou à enregistrer. Rien n'est envoyé. Le nom d'utilisateur, le nom du PC et ceux des appareils Bluetooth sont masqués, et la liste des logiciels n'y figure pas.
 
 ## Sécurité
 
@@ -32,7 +51,7 @@ Avant chaque mise à jour, le pilote en place est copié dans `C:\ProgramData\My
 
 ## Vérification mensuelle et nouvelles versions
 
-« Options », puis « Chercher de nouveaux pilotes chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
+« Options », puis « Chercher des mises à jour chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
 
 L'application compare aussi sa version à `version.txt` de la branche main. Cela ne marche que si le dépôt est public. À chaque sortie, changer ensemble `version.txt`, les deux numéros en haut de `Fenetre.cs` et `app.manifest`.
 

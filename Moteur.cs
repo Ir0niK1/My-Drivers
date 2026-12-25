@@ -21,7 +21,7 @@ namespace MesPilotes
         public List<Composant> Membres = new List<Composant>();   // périphériques réunis sur cette ligne
     }
 
-    public enum ModeInstall { WindowsUpdate, Programme, Fenetre, Cab, Zip }
+    public enum ModeInstall { WindowsUpdate, Programme, Fenetre, Cab, Zip, Logiciel }
 
     /// <summary>Un pilote à installer, venant de Windows Update ou d'un fabricant.</summary>
     public class MajPilote
@@ -37,8 +37,12 @@ namespace MesPilotes
         public List<Composant> Appareils = new List<Composant>();   // les périphériques eux-mêmes, pour pouvoir revenir en arrière
         public bool Chipset;                     // logiciel de chipset AMD, dont la version se lit ailleurs
         public bool Retire;                      // l'utilisateur est déjà revenu en arrière sur cette version
+        public DateTime? Sortie;                 // mise en ligne par le fabricant
+        public bool Recent;                      // tout juste sorti : on attend de savoir s'il pose problème
+        public bool ACocher;                     // logiciel que tout le monde ne veut pas mettre à jour d'office
+        public string Avant = "";                // version actuelle, pour un logiciel
         /// <summary>Jamais installé d'office : à cocher dans « Choisir ».</summary>
-        public bool APart { get { return Firmware || Retire; } }
+        public bool APart { get { return Firmware || Retire || Recent || ACocher; } }
         public object Com;                       // objet IUpdate de Windows
         public bool Firmware
         {
@@ -67,6 +71,7 @@ namespace MesPilotes
         public List<string> Avertissements = new List<string>();
         public List<MajPilote> Mises = new List<MajPilote>();
         public List<Outil> Outils = new List<Outil>();
+        public List<Constat> Sante = new List<Constat>();
     }
 
     public class ResultatMaj { public string Titre = ""; public bool Ok; public bool ARedemarrer; public string Erreur = ""; }
@@ -75,25 +80,27 @@ namespace MesPilotes
     {
         // ---------------------------------------------------------------- Outils de lecture
 
-        static List<ManagementBaseObject> Wmi(string requete)
+        public static List<ManagementBaseObject> Wmi(string requete) { return Wmi("root\\CIMV2", requete); }
+
+        public static List<ManagementBaseObject> Wmi(string espace, string requete)
         {
             var liste = new List<ManagementBaseObject>();
             try
             {
-                using (var s = new ManagementObjectSearcher("root\\CIMV2", requete))
+                using (var s = new ManagementObjectSearcher(espace, requete))
                     foreach (ManagementBaseObject o in s.Get()) liste.Add(o);
             }
             catch (ManagementException) { }
             return liste;
         }
 
-        static string Txt(ManagementBaseObject o, string champ)
+        public static string Txt(ManagementBaseObject o, string champ)
         {
             try { object v = o[champ]; return v == null ? "" : v.ToString().Trim(); }
             catch (ManagementException) { return ""; }
         }
 
-        static IEnumerable<string> Liste(ManagementBaseObject o, string champ)
+        public static IEnumerable<string> Liste(ManagementBaseObject o, string champ)
         {
             try { return (o[champ] as string[]) ?? new string[0]; }
             catch (ManagementException) { return new string[0]; }
@@ -226,7 +233,7 @@ namespace MesPilotes
                 bruts.Add(new Composant
                 {
                     Categorie = "Autre", Nom = string.IsNullOrEmpty(noms[p.Key]) ? "Périphérique inconnu" : noms[p.Key],
-                    Etat = Etat.Probleme, Detail = Panne(p.Value), Ids = ids[p.Key]
+                    Etat = Etat.Probleme, Detail = Panne(p.Value), Ids = ids[p.Key], DeviceId = p.Key
                 });
 
             a.Pilotes = bruts;
@@ -234,6 +241,8 @@ namespace MesPilotes
             a.Composants.AddRange(Regrouper(bruts));
             a.Outils = OutilsPour(fabPc, modelePc, fabCarte, modeleCarte, cpu, a.Composants);
             Marquer(a);
+            dire("Bilan de santé du PC…");
+            a.Sante = Sante.Examiner();
             return a;
         }
 
@@ -391,9 +400,19 @@ namespace MesPilotes
             catch (Exception e) { a.ErreurWindowsUpdate = Message(e); }
             RetirerPlusAnciens(a);
             Fabricants.Chercher(a, dire);
+            Logiciels.Chercher(a, dire);
             Fabricants.Departager(a);
             Relier(a, Retour.Lire());
+            Patienter(a, DateTime.Today);
             Marquer(a);
+        }
+
+        public const int Attente = 7;
+
+        /// <summary>Un pilote sorti depuis moins d'une semaine attend, le temps que ses bugs graves soient connus. Sauf si le périphérique est en panne.</summary>
+        public static void Patienter(Analyse a, DateTime jour)
+        {
+            foreach (var m in a.Mises) m.Recent = m.Sortie.HasValue && (jour - m.Sortie.Value.Date).TotalDays < Attente && !Cibles(a, m).Any(c => c.Etat == Etat.Probleme);
         }
 
         static void Ajouter(Analyse a, HashSet<string> vus, dynamic resultat)
@@ -408,6 +427,7 @@ namespace MesPilotes
                 var m = new MajPilote { Titre = u.Title, UpdateId = id, Com = u };
                 try { m.HardwareId = (string)u.DriverHardwareID ?? ""; m.Classe = (string)u.DriverClass ?? ""; m.Date = (DateTime)u.DriverVerDate; } catch (Exception) { }
                 try { m.Taille = (long)(decimal)u.MaxDownloadSize; } catch (Exception) { }
+                try { m.Sortie = (DateTime)u.LastDeploymentChangeTime; } catch (Exception) { }
                 a.Mises.Add(m);
             }
         }
@@ -519,17 +539,20 @@ namespace MesPilotes
 
         /// <summary>À mettre à vrai pour s'arrêter après le pilote en cours.</summary>
         public static volatile bool Arreter;
+        /// <summary>Pourquoi l'installation s'est arrêtée d'elle-même (batterie, jeu). Vide sinon.</summary>
+        public static volatile string Interrompu = "";
 
         /// <summary>Installe un par un : un échec n'empêche pas les suivants. Renvoie vrai si un redémarrage est nécessaire.</summary>
-        public static bool Installer(List<MajPilote> choix, List<ResultatMaj> bilan, Action<string, int> dire)
+        public static bool Installer(List<MajPilote> choix, List<ResultatMaj> bilan, Action<string, int> dire, bool jeuxAussi = true)
         {
-            bool redemarrer = false;
+            bool redemarrer = false; Interrompu = "";
             dynamic session = null;
             string dossier = null;
             try
             {
                 for (int i = 0; i < choix.Count && !Arreter; i++)
                 {
+                    if (i > 0 && (Interrompu = Calme.Raison(jeuxAussi)) != "") break;
                     var m = choix[i];
                     int debut = i * 100 / choix.Count;
                     var res = new ResultatMaj { Titre = m.Titre };
@@ -538,7 +561,7 @@ namespace MesPilotes
                     Sauvegarde avant = null;
                     try
                     {
-                        if (!m.Firmware)
+                        if (!m.Firmware && m.Mode != ModeInstall.Logiciel)
                         {
                             avance("Copie de l'ancien pilote", 0);
                             try { avant = Retour.Preparer(m); } catch (Exception) { }   // sans copie, il reste le point de restauration
@@ -548,6 +571,7 @@ namespace MesPilotes
                             if (session == null) { session = Creer("Microsoft.Update.Session"); session.ClientApplicationID = "MyDrivers"; }
                             res.ARedemarrer = InstallerWindowsUpdate(session, m, avance);
                         }
+                        else if (m.Mode == ModeInstall.Logiciel) res.ARedemarrer = Logiciels.Installer(m, avance);
                         else
                         {
                             if (dossier == null) dossier = Fabricants.DossierProtege();
@@ -561,6 +585,8 @@ namespace MesPilotes
                         if (res.ARedemarrer) redemarrer = true;
                     }
                     catch (Exception e) { res.Erreur = Message(e); if (avant != null) Retour.Effacer(avant); }
+                    var cible = m.Appareils.FirstOrDefault();
+                    Historique.Noter(new Evenement { Nom = cible == null ? m.Titre : cible.Nom, Source = m.Source, Avant = cible == null ? m.Avant : cible.Version, Apres = m.Version, Ok = res.Ok, Resultat = res.Ok ? (res.ARedemarrer ? "installé, redémarrage demandé" : "installé") : "échec : " + res.Erreur });
                 }
             }
             finally { if (dossier != null) try { Directory.Delete(dossier, true); } catch (Exception) { } }
@@ -647,9 +673,13 @@ namespace MesPilotes
             s.AppendLine("My Drivers " + Veille.Version + ", rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
             s.AppendLine(a.Ordinateur); s.AppendLine(a.Windows); s.AppendLine();
             foreach (var c in a.Composants)
-                s.AppendLine(string.Join(" | ", new[] { c.Categorie, c.Nom, c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));
-            s.AppendLine(); s.AppendLine("Pilotes à installer : " + a.Mises.Count);
-            foreach (var m in a.Mises) s.AppendLine("- " + m.Titre + " [" + m.Source + "]");
+                s.AppendLine(string.Join(" | ", new[] { c.Categorie, Aide.Nom(c), c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));
+            if (a.Sante.Count > 0) { s.AppendLine(); s.AppendLine("Santé du PC :"); foreach (var c in a.Sante) s.AppendLine((c.Niveau == Niveau.Bon ? "- " : c.Niveau == Niveau.Inconnu ? "? " : "! ") + c.Titre + ". " + c.Texte); }
+            var pilotes = a.Mises.Where(m => m.Mode != ModeInstall.Logiciel).ToList();
+            s.AppendLine(); s.AppendLine("Pilotes à installer : " + pilotes.Count);
+            foreach (var m in pilotes) s.AppendLine("- " + m.Titre + " [" + m.Source + "]" + (m.Recent ? ", tout juste sorti" : ""));
+            // La liste des logiciels en dit long sur quelqu'un : seulement leur nombre.
+            s.AppendLine("Logiciels à mettre à jour : " + (a.Mises.Count - pilotes.Count));
             foreach (var t in a.Avertissements) s.AppendLine("! " + t);
             if (a.ErreurWindowsUpdate != "") s.AppendLine("Windows Update : " + a.ErreurWindowsUpdate);
             var j = Retour.Lire();

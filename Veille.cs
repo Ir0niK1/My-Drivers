@@ -97,10 +97,11 @@ namespace MesPilotes
             catch (Exception) { }
         }
 
-        public static string Annonce(int pilotes, string version)
+        public static string Annonce(int mises, string version, string sante)
         {
-            string s = pilotes == 0 ? "" : pilotes == 1 ? "1 nouveau pilote est disponible." : pilotes + " nouveaux pilotes sont disponibles.";
+            string s = mises == 0 ? "" : mises == 1 ? "1 mise à jour est prête." : mises + " mises à jour sont prêtes.";
             if (version != "") s += (s == "" ? "" : "\n") + "My Drivers " + version + " est sortie.";
+            if (sante != "") s += (s == "" ? "" : "\n") + sante;
             return s;
         }
 
@@ -109,8 +110,9 @@ namespace MesPilotes
         {
             var a = Moteur.Detecter(x => { });
             Moteur.ChercherMises(a, x => { });
-            string texte = Annonce(a.Mises.Count(m => !m.APart), NouvelleVersion());
+            string texte = Annonce(a.Mises.Count(m => !m.APart), NouvelleVersion(), a.Sante.Any(c => c.Niveau == Niveau.Grave) ? Sante.Phrase(a.Sante) : "");
             if (texte == "") return false;
+            for (int i = 0; i < 180 && (Calme.PleinEcran() || Calme.Jeu() != ""); i++) Thread.Sleep(60000);   // pas de notification en plein jeu
             bool ouvrir = false;
             using (var icone = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "My Drivers", Visible = true })
             using (var fin = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 })

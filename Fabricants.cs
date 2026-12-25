@@ -217,6 +217,13 @@ namespace MesPilotes
             Essayer(a, dire, "Catalogue Microsoft", () => ChercherCatalogue(a, dire));
         }
 
+        /// <summary>Lit les dates de sortie : « Tue Dec 01, 2026 », « 2026-12-03 », « 2026/12/03 », « 2026-12-03T00:00:00Z », « 261203 ».</summary>
+        public static DateTime? Jour(string s)
+        {
+            DateTime d; s = (s ?? "").Trim(); int t = s.IndexOf('T'); if (t == 10) s = s.Substring(0, 10);
+            return DateTime.TryParseExact(s, new[] { "ddd MMM dd, yyyy", "yyyy-MM-dd", "yyyy/MM/dd", "yyyy/M/d", "yyMMdd" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
+        }
+
         static void Essayer(Analyse a, Action<string> dire, string nom, Action travail)
         {
             dire("Recherche des derniers pilotes : " + nom + "…");
@@ -263,7 +270,7 @@ namespace MesPilotes
             return new MajPilote
             {
                 Source = "NVIDIA", Version = v, Titre = "Carte graphique NVIDIA " + v, Url = url, Domaines = Reseau.Nvidia, Editeur = "NVIDIA",
-                Mode = ModeInstall.Programme, Arguments = "-s -noreboot -noeula", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 1 }
+                Sortie = Jour(Chaine(info, "ReleaseDateTime")), Mode = ModeInstall.Programme, Arguments = "-s -noreboot -noeula", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 1 }
             };
         }
 
@@ -324,7 +331,7 @@ namespace MesPilotes
                         parPilote[p] = new MajPilote
                         {
                             Source = "Intel", Version = v, Titre = (nom == "" ? "Pilote Intel" : nom) + " " + v, Taille = taille, Url = url, Domaines = Reseau.Intel,
-                            Editeur = "Intel", Empreinte = hash, Mode = ModeInstall.Programme, Arguments = ArgumentsIntel(url, Chaine(paquet, "InstallOptions")),
+                            Editeur = "Intel", Empreinte = hash, Sortie = Jour(Chaine(paquet, "DisplayReleaseDate")), Mode = ModeInstall.Programme, Arguments = ArgumentsIntel(url, Chaine(paquet, "InstallOptions")),
                             CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641, 14 }
                         };
                     }
@@ -378,6 +385,7 @@ namespace MesPilotes
             if (!m.Success) return null;
             return new MajPilote
             {
+                Sortie = Jour(Regex.Match(m.Value, @"minimalsetup-(\d{6})", RegexOptions.IgnoreCase).Groups[1].Value),
                 Source = "AMD", Version = m.Groups[1].Value, Titre = "AMD Adrenalin " + m.Groups[1].Value + " (une fenêtre AMD s'ouvrira)", Url = m.Value, Referer = AmdPage,
                 Domaines = Reseau.Amd, Editeur = "Advanced Micro Devices", Mode = ModeInstall.Fenetre, Arguments = "", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
             };
@@ -472,7 +480,7 @@ namespace MesPilotes
                 if (deja != null) { deja.Ids = deja.Ids.Union(Precis(p.Ids), StringComparer.OrdinalIgnoreCase).ToList(); continue; }
                 a.Mises.Add(new MajPilote
                 {
-                    Source = "Catalogue Microsoft", UpdateId = l.Id, Version = l.Version, Titre = p.Nom + " " + l.Version, Classe = l.Classe, Date = l.Date, Taille = l.Taille,
+                    Source = "Catalogue Microsoft", UpdateId = l.Id, Version = l.Version, Titre = p.Nom + " " + l.Version, Classe = l.Classe, Date = l.Date, Sortie = l.Date, Taille = l.Taille,
                     Ids = Precis(p.Ids), Domaines = Reseau.Microsoft, Mode = ModeInstall.Cab, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
                 });
             }
@@ -508,7 +516,7 @@ namespace MesPilotes
                 return directs.Any(d => d.Ids.Contains(m.HardwareId, StringComparer.OrdinalIgnoreCase));
             });
             // Le réseau en dernier : une coupure ne gêne plus les téléchargements. AMD demande un clic : tout à la fin.
-            a.Mises = a.Mises.OrderBy(m => m.Chipset ? 3 : m.Mode == ModeInstall.Fenetre ? 2 : Reseau_(a, m) ? 1 : 0).ToList();
+            a.Mises = a.Mises.OrderBy(m => m.Chipset ? 4 : m.Mode == ModeInstall.Fenetre ? 3 : Reseau_(a, m) ? 2 : m.Mode == ModeInstall.Logiciel ? 1 : 0).ToList();
         }
 
         static bool Reseau_(Analyse a, MajPilote m)

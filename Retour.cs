@@ -133,6 +133,7 @@ namespace MesPilotes
             }
             if (remis == 0) throw new InvalidOperationException("L'ancien pilote n'a pas pu être remis : " + erreur);
             var l = Lire(); foreach (var v in l.Where(v => v.Id == s.Id)) v.Remis = true; Ecrire(l);
+            Historique.Noter(new Evenement { Nom = s.Nom, Source = s.Source, Avant = s.Apres, Apres = s.Avant, Ok = erreur == "", Resultat = erreur == "" ? "ancien pilote remis" : "remis en partie" });
             if (erreur != "") throw new InvalidOperationException(remis + " périphérique(s) remis, mais pas tous : " + erreur);
             return redemarrer;
         }

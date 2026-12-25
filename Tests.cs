@@ -72,6 +72,7 @@ static class Tests
         System.IO.Directory.Delete(dm, true);
         Fabricant();
         Nouveautes();
+        PourTous();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
         return ko;
@@ -180,7 +181,7 @@ static class Tests
 
         V(Veille.LireVersion("2.3.0\n", "2.2.0") == "2.3.0" && Veille.LireVersion("2.2.0", "2.2.0") == "" && Veille.LireVersion("<html>9.9", "2.2.0") == "", "nouvelle version de l'application");
         V(!System.IO.File.Exists("version.txt") || System.IO.File.ReadAllText("version.txt").Trim() == Veille.Version, "version.txt suit l'application");
-        V(Veille.Annonce(0, "") == "" && Veille.Annonce(2, "").StartsWith("2 nouveaux"), "annonce mensuelle");
+        V(Veille.Annonce(0, "", "") == "" && Veille.Annonce(2, "", "").StartsWith("2 mises") && Veille.Annonce(0, "", "Disque") == "Disque", "annonce mensuelle");
         var x = new System.Xml.XmlDocument(); x.LoadXml(Veille.Xml(@"C:\a & b\x.exe", "S-1-5-18", new DateTime(2026, 1, 31)).Replace("encoding=\"UTF-16\"", ""));
         V(x.GetElementsByTagName("Day")[0].InnerText == "28" && x.GetElementsByTagName("Command")[0].InnerText == @"C:\a & b\x.exe", "tâche mensuelle");
 
@@ -189,6 +190,55 @@ static class Tests
         Fabricants.Deballer(dz + "/bon.zip", dz + "/x");
         V(System.IO.File.Exists(dz + "/x/WIN11/64/a.inf") && Refuse(() => Fabricants.Deballer(dz + "/mal.zip", dz + "/y")) && Refuse(() => Fabricants.Deballer(dz + "/vide.zip", dz + "/z")), "archives : rien ne sort du dossier");
         System.IO.Directory.Delete(dz, true);
+    }
+
+    static void PourTous()
+    {
+        V(Sante.Disque("D", 0, 7, 0, false).Niveau == Niveau.Bon && Sante.Disque("D", 1, 7, 0, false).Niveau == Niveau.Grave && Sante.Disque("D", 0, 95, 0, false).Niveau == Niveau.Attention && Sante.Disque("D", 0, -1, 3, false).Niveau == Niveau.Attention && Sante.Disque("D", 5, -1, 0, false).Niveau == Niveau.Inconnu && Sante.Disque("D", 0, -1, 0, true).Niveau == Niveau.Grave, "santé : disques");
+        const long Go = 1L << 30;
+        V(Sante.Place("C:", 3 * Go, 500 * Go, true).Niveau == Niveau.Grave && Sante.Place("C:", 40 * Go, 500 * Go, true).Niveau == Niveau.Attention && Sante.Place("C:", 200 * Go, 500 * Go, true).Niveau == Niveau.Bon && Sante.Place("D:", 40 * Go, 500 * Go, false).Niveau == Niveau.Bon, "santé : place libre");
+        V(Sante.Explication("0x00000116").Contains("graphique") && Sante.Explication("0x1000007a").Contains("disque") && Sante.Explication("rien") == "", "santé : codes d'écran bleu");
+        V(Sante.Plantages(new List<string>(), null, 0).Niveau == Niveau.Bon && Sante.Plantages(new List<string> { "0x9f" }, null, 0).Niveau == Niveau.Attention && Sante.Plantages(new List<string>(), null, 3).Niveau == Niveau.Attention, "santé : plantages");
+        V(Sante.Ram(4000000, 2000000).Niveau == Niveau.Attention && Sante.Ram(16600000, 8000000).Niveau == Niveau.Bon && Sante.Pile(50000, 20000).Niveau == Niveau.Attention, "santé : mémoire et batterie");
+        V(Sante.Phrase(new List<Constat> { Sante.Ram(16600000, 8000000) }) == "" && Sante.Phrase(new List<Constat> { Sante.Ram(4000000, 8000) }).Contains("1 point"), "santé : phrase de l'accueil");
+
+        var avant = new Cliche { Son = true, Wifi = true, Appareils = new List<AppareilVu> {
+            new AppareilVu { Id = @"PCI\W", Nom = "Intel Wi-Fi 6", Classe = "NET", Ids = new List<string> { "W" } }, new AppareilVu { Id = @"HDAUDIO\S", Nom = "Realtek", Classe = "MEDIA", Ids = new List<string> { "S" } },
+            new AppareilVu { Id = @"USB\C", Nom = "Casque", Classe = "MEDIA", Ids = new List<string> { "C" } }, new AppareilVu { Id = @"USB\B", Nom = "Intel Bluetooth", Classe = "BLUETOOTH", Ids = new List<string> { "B" } } } };
+        Func<Cliche> pareil = () => new Cliche { Son = true, Wifi = true, Appareils = avant.Appareils.Select(x => new AppareilVu { Id = x.Id, Nom = x.Nom, Classe = x.Classe, Ids = x.Ids }).ToList() };
+        var apres = pareil(); bool rien = Epreuve.Comparer(avant, apres).Count == 0; apres.Appareils.RemoveAll(x => x.Nom == "Casque");
+        V(rien && Epreuve.Comparer(avant, apres).Count == 0, "test : casque USB débranché, pas une panne");
+        apres = pareil(); apres.Appareils[0].Code = 10; apres.Wifi = false; var so = Epreuve.Comparer(avant, apres);
+        V(so.Count == 1 && so[0].Texte.StartsWith("Le Wi-Fi"), "test : Wi-Fi en panne, dit une seule fois");
+        var j = new List<Sauvegarde> { new Sauvegarde { Id = "neuf", Appareils = new List<AncienPilote> { new AncienPilote { HardwareId = "w" } } }, new Sauvegarde { Id = "vieux", Appareils = new List<AncienPilote> { new AncienPilote { HardwareId = "W" } } }, new Sauvegarde { Id = "son", Appareils = new List<AncienPilote> { new AncienPilote { HardwareId = "S" } } } };
+        avant.Sauvegardes.Add("vieux");
+        V(Epreuve.Remedes(avant, so, j).Select(x => x.Id).SequenceEqual(new[] { "neuf" }), "test : seul le bon pilote est proposé au retour");
+        apres = pareil(); apres.Appareils.RemoveAll(x => x.Classe == "BLUETOOTH"); apres.Son = false; so = Epreuve.Comparer(avant, apres);
+        V(so.Count == 2 && Epreuve.Bilan(avant) == "Vérifié : le son, le réseau et le Bluetooth répondent toujours.", "test : Bluetooth et son perdus");
+
+        V(Calme.EstUnJeu(@"C:\Program Files (x86)\Steam\steamapps\common\Hades\Hades.exe") && Calme.EstUnJeu(@"D:\Riot Games\VALORANT\live\v.exe") && !Calme.EstUnJeu(@"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\w.exe") && !Calme.EstUnJeu(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\e.exe") && !Calme.EstUnJeu(@"C:\Windows\explorer.exe"), "jeux reconnus");
+
+        V(Fabricants.Jour("Tue Dec 01, 2026") == new DateTime(2026, 12, 1) && Fabricants.Jour("2026-12-03T00:00:00Z") == new DateTime(2026, 12, 3) && Fabricants.Jour("2025/12/31") == new DateTime(2025, 12, 31) && Fabricants.Jour("261214") == new DateTime(2026, 12, 14) && Fabricants.Jour("bientôt") == null, "dates de sortie");
+        var ch = CarteMere.LireChipsetAmd("<strong>Release Date</strong>\n<p>2026-12-03</p><a href=\"https://drivers.amd.com/drivers/amd_chipset_software_8.11.26.148.exe\"><strong>Release Date</strong> 2020-01-01");
+        V(ch.Sortie == new DateTime(2026, 12, 3), "date du chipset AMD");
+        var a = Pc(P("MEDIA", "Son", "R", "1.0", @"PCI\A")); a.Pilotes[0].Etat = Etat.Rien;
+        a.Mises.Add(new MajPilote { Titre = "t", Mode = ModeInstall.Programme, Ids = new List<string> { @"PCI\A" }, Sortie = new DateTime(2026, 12, 20) });
+        Moteur.Patienter(a, new DateTime(2026, 12, 25)); bool attend = a.Mises[0].APart; Moteur.Patienter(a, new DateTime(2026, 12, 27)); bool prend = !a.Mises[0].APart;
+        foreach (var x in a.Composants) x.Etat = Etat.Probleme;
+        Moteur.Patienter(a, new DateTime(2026, 12, 21));
+        V(attend && prend && !a.Mises[0].Recent, "un pilote tout juste sorti attend une semaine, sauf si l'appareil est en panne");
+
+        const string t = "\r   - \r                 \rNom                        ID                     Version      Disponible  Source\n-------------------------------------------------------------------------\n"
+            + "Mozilla Firefox (x64 fr)   Mozilla.Firefox.fr     144.0        146.0       winget\nPython 3.12.1 (64-bit)     Python.Python.3.12     3.12.1       3.12.9\nVieux truc   Truc.Truc   < 1.2   1.3\nTronqué   Tres.Long…   1   2\n4 mises à niveau disponibles.\n\n"
+            + "Ceux-ci demandent un choix :\nNom   ID   Version   Disponible\n-------------------------------\nDiscord   Discord.Discord   1.0.1   1.0.2\n";
+        var l = Logiciels.LireTableau(t);
+        V(l.Count == 3 && l[0].UpdateId == "Mozilla.Firefox.fr" && l[0].Version == "146.0" && !l[0].APart && l[1].Titre == "Python 3.12.1 (64-bit)" && l[1].Avant == "3.12.1" && l[1].APart && l[2].Avant == "< 1.2", "tableau de winget");
+        V(Logiciels.Erreur(0) == "" && Logiciels.Redemarrage(unchecked((int)0x8A150109)) && Logiciels.Erreur(unchecked((int)0x8A150101)).StartsWith("Ferme") && Refuse(() => Logiciels.Installer(new MajPilote { UpdateId = "a & b" }, (x, y) => { })), "réponses de winget");
+
+        V(Aide.Nettoyer(@"C:\Users\alice\x, PC-ALICE, Alice, aliceville", "alice", "PC-ALICE", @"C:\Users\alice") == @"[dossier personnel]\x, [nom], [nom], aliceville", "aide : nom masqué");
+        V(Aide.Nom(new Composant { Nom = "Casque d'Alice", DeviceId = @"BTHENUM\X" }) == "Appareil Bluetooth" && Aide.Nom(new Composant { Nom = "RTX", DeviceId = @"PCI\X" }) == "RTX", "aide : appareils personnels masqués");
+        var d = Demo.Creer(); string resume = Aide.Resume(d, "", Demo.Histoire());
+        V(resume.Contains("écran bleu") && resume.Contains("Logiciels à mettre à jour : 2") && !resume.Contains("Firefox"), "aide : résumé sans la liste des logiciels");
     }
 
     static void Zip(string f, string entree)
@@ -266,6 +316,34 @@ static class Tests
         V(Lire(id).Version == avant.Version, "retour en arrière : " + Lire(id).Version);
         Moteur.Relier(b, Retour.Lire());
         V(b.Mises[0].Retire, "la version retirée n'est plus proposée d'office");
+
+        V(Historique.Lire().Count == 3 && Historique.Lire()[0].Resultat == "ancien pilote remis" && Historique.Lire()[1].Avant == "10.1.46.3", "historique : " + string.Join(" / ", Historique.Lire().Select(Historique.Phrase)));
+
+        var c = Epreuve.Photographier();
+        V(c.Appareils.Count > 0 || c.Cable, "état du PC : " + c.Appareils.Count + " appareils, câble " + c.Cable + ", Wi-Fi " + c.Wifi + ", son " + c.Son);
+        V(Epreuve.Tester(c).Count == 0, "rien de perdu quand rien ne change");
+        Epreuve.Garder(c); V(Epreuve.EnAttente() == null, "le test attend le redémarrage");
+        c.Date = "2020-01-01T00:00:00.0000000Z"; Epreuve.Garder(c); V(Epreuve.EnAttente() != null && Epreuve.EnAttente() == null, "le test se fait une seule fois après le redémarrage");
+
+        var bilanSante = Sante.Examiner();
+        foreach (var x in bilanSante) Console.WriteLine("santé : [" + x.Niveau + "] " + x.Titre + " | " + x.Texte);
+        V(bilanSante.Any(x => x.Titre.Contains("place") || x.Titre.Contains("plein")) && bilanSante.Any(x => x.Titre.Contains("émoire")) && bilanSante.Any(x => x.Titre.Contains("bleu") || x.Titre.Contains("brutaux")), "bilan de santé réel");
+
+        Console.WriteLine("winget : " + Logiciels.Winget());
+        if (Logiciels.Winget() != "")
+        {
+            int code; Console.WriteLine(Logiciels.Lire(Logiciels.Winget(), "upgrade --source winget --accept-source-agreements --disable-interactivity", 4, out code)); Console.WriteLine("code 0x" + code.ToString("X8"));
+            var w = new Analyse(); Logiciels.Chercher(w, Console.WriteLine);
+            foreach (var x in w.Mises) Console.WriteLine("logiciel : " + x.Titre + " | " + x.UpdateId + " | " + x.Avant + " | " + x.Version + (x.ACocher ? "" : " | d'office"));
+            V(w.Avertissements.Count == 0 && w.Mises.Count > 0, "winget répond : " + string.Join(" ", w.Avertissements));
+            var petit = w.Mises.FirstOrDefault(x => x.UpdateId == "7zip.7zip" || x.UpdateId == "Notepad++.Notepad++");
+            if (petit != null)
+            {
+                bilan.Clear(); Moteur.Installer(new List<MajPilote> { petit }, bilan, (t, p) => { });
+                w = new Analyse(); Logiciels.Chercher(w, t => { });
+                V(bilan[0].Ok && !w.Mises.Any(x => x.UpdateId == petit.UpdateId), "logiciel mis à jour pour de vrai : " + petit.Titre + " " + petit.Avant + " vers " + petit.Version + " " + bilan[0].Erreur);
+            }
+        }
 
         Veille.Activer(); V(Veille.Active(), "vérification mensuelle activée");
         Veille.Couper(); V(!Veille.Active(), "vérification mensuelle coupée");

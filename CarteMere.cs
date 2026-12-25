@@ -92,7 +92,7 @@ namespace MesPilotes
                 if (parFichier.TryGetValue(url, out m)) { m.Ids = m.Ids.Union(Fabricants.Precis(p.Ids), StringComparer.OrdinalIgnoreCase).ToList(); continue; }
                 m = new MajPilote
                 {
-                    Source = "ASUS", Version = version, Titre = p.Nom + " " + version, Url = url, Domaines = Reseau.Asus, Empreinte = sha, Mode = ModeInstall.Zip,
+                    Source = "ASUS", Version = version, Titre = p.Nom + " " + version, Url = url, Domaines = Reseau.Asus, Empreinte = sha, Sortie = Fabricants.Jour(Fabricants.Chaine(mieux, "ReleaseDate")), Mode = ModeInstall.Zip,
                     Taille = Taille(Fabricants.Chaine(mieux, "FileSize")), Ids = Fabricants.Precis(p.Ids), CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
                 };
                 parFichier[url] = m; a.Mises.Add(m);
@@ -126,8 +126,10 @@ namespace MesPilotes
         public static MajPilote LireChipsetAmd(string html)
         {
             var m = Regex.Match(html, @"https://drivers\.amd\.com/drivers/amd_chipset_software_(\d+(?:\.\d+)+)\.exe", RegexOptions.IgnoreCase);
+            var j = Regex.Match(m.Success ? html.Substring(0, m.Index) : "", @"Release Date\s*</strong>[^0-9]{0,200}(\d{4}-\d\d-\d\d)", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
             return !m.Success ? null : new MajPilote
             {
+                Sortie = Fabricants.Jour(j.Groups[1].Value),
                 Source = "AMD", Chipset = true, Version = m.Groups[1].Value, Titre = "Chipset AMD " + m.Groups[1].Value + " (une fenêtre AMD s'ouvrira)", Url = m.Value, Referer = AmdPage,
                 Domaines = Reseau.Amd, Editeur = "Advanced Micro Devices", Mode = ModeInstall.Fenetre, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
             };
