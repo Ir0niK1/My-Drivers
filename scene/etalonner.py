@@ -1,4 +1,4 @@
-"""Étalonne les images rendues : halo optique, courbe de film, teintes nuit. python etalonner.py dossier_exr dossier_png [--matin]"""
+"""Étalonne les images rendues : halo optique, courbe de film, teintes nuit. python etalonner.py dossier_exr dossier_png [--jpeg] [--part 0/3]"""
 import sys, os, glob
 import numpy as np, bpy
 
@@ -39,12 +39,18 @@ def etalonner(x, matin=False):
     x = (x - .035) / .965   # des noirs vraiment noirs
     return np.clip(x, 0, 1).astype(np.float32)
 
+def ecrire(x, f):
+    """Enregistre avec Blender lui-même : rien d'autre à installer sur la machine de calcul."""
+    h, l = x.shape[:2]; im = bpy.data.images.new("sortie", l, h); p = np.ones((h, l, 4), np.float32); p[:, :, :3] = x[::-1]
+    im.pixels.foreach_set(p.ravel()); im.file_format = "JPEG" if f.endswith(".jpg") else "PNG"; im.save(filepath=f, quality=95); bpy.data.images.remove(im)
+
 if __name__ == "__main__":
-    from PIL import Image
-    de, vers = sys.argv[1:3]; os.makedirs(vers, exist_ok=True)
-    for f in sorted(glob.glob(de + "/*.exr")):
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    de, vers = map(os.path.abspath, args[:2]); os.makedirs(vers, exist_ok=True); fin = ".jpg" if "--jpeg" in args else ".png"
+    k, n = map(int, args[args.index("--part") + 1].split("/")) if "--part" in args else (0, 1)
+    for f in sorted(glob.glob(de + "/*.exr"))[k::n]:
         if "_encours" in f: continue
-        s = os.path.join(vers, os.path.basename(f)[:-4] + ".png")
-        if "--tout" not in sys.argv and os.path.exists(s) and os.path.getmtime(s) > os.path.getmtime(f): continue
+        s = os.path.join(vers, os.path.basename(f)[:-4] + fin)
+        if "--tout" not in args and os.path.exists(s) and os.path.getmtime(s) > os.path.getmtime(f): continue
         x = etalonner(lire(f), "matin" in f); g = np.random.default_rng(1).random(x.shape[:2])[:, :, None]
-        Image.fromarray((x * 255 + g).clip(0, 255).astype(np.uint8)).save(s)
+        ecrire(np.floor(x * 255 + g).clip(0, 255) / 255, s)

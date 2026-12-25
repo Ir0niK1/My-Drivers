@@ -1,7 +1,8 @@
 """Scène 3D de My Drivers : un trajet de nuit sous la pluie, en quatre ambiances. Rendue avec Blender (pip install bpy==5.2.5).
 
-  python trajet.py sortie/ --images 0-719 --large 1920 --echantillons 96 --gpu   le trajet entier, une image par mètre
-  python trajet.py sortie/ --images 60,270,430,640 --large 1280                  quelques vues fixes
+  python trajet.py sortie/ --images 0-1439 --large 1920 --echantillons 96 --gpu   le trajet entier, une image tous les 50 cm
+  python trajet.py sortie/ --images 80,480,800,1180 --large 1280                  quelques vues fixes
+  python trajet.py sortie/ --images 80,260,800,980,1180,1360 --matin             les endroits où la voiture s'arrête, au petit matin
 
     0 à 210 m  centre-ville    210 à 360 m  tunnel    360 à 570 m  pont suspendu    570 à 720 m  quartier calme
 
@@ -11,6 +12,7 @@ import argparse, math, os, random, sys, time
 import bpy
 
 LONG, TUNNEL, PONT, CALME = 720, 210, 360, 570
+PAR_METRE = 2                                   # images par mètre
 p = argparse.ArgumentParser()
 p.add_argument("sortie"); p.add_argument("--images", default="0"); p.add_argument("--large", type=int, default=1920)
 p.add_argument("--echantillons", type=int, default=48); p.add_argument("--matin", action="store_true"); p.add_argument("--fils", type=int, default=0); p.add_argument("--gpu", action="store_true")
@@ -414,7 +416,7 @@ def fabriquer(face):
     for s in (-1, 1): t.pave(s * .76 - .12, s * .76 + .12, .5, 1.1, 0, .5); t.pave(s * .76 - .12, s * .76 + .12, 3.3, 3.9, 0, .5)
     ms.append((brut("roues", t.v, t.f, metal), False)); return ms
 dos, faces = fabriquer(False), fabriquer(True)
-mobiles = []            # (objet, écart à l'axe, mètres parcourus à l'image im, demi-tour)
+mobiles = []            # (objet, écart à l'axe, sa place quand nous avons parcouru im mètres, demi-tour)
 def voiture(x, ou, venant=False):
     e = bpy.data.objects.new("auto", None); col.objects.link(e); mobiles.append((e, x, ou, venant))
     for m, arrondi in (faces if venant else dos):
@@ -460,9 +462,10 @@ for m in a.images.split(","):
 cles = sorted({k for im in lot for k in (im - 1, im, im + 1)}); mobiles = [m for m in mobiles if m[0].children]
 def cle(o, im, lieu, angles): o.location = lieu; o.rotation_euler = angles; o.keyframe_insert("location", frame=im); o.keyframe_insert("rotation_euler", frame=im)
 for im in cles:
-    cle(cam, im, monde(1.35, im, 1.42), (math.radians(90) + .5 * math.atan((haut(im + 9) - haut(im)) / 9), 0, -cap(im + 6)))
-    cle(suite, im, (*point(im), 0), (0, 0, 0))
-    for o, x, ou, venant in mobiles: s = ou(im); cle(o, im, monde(x, s, 0), (math.atan((haut(s + 2) - haut(s - 2)) / 4) * (-1 if venant else 1), 0, -cap(s) + (math.pi if venant else 0)))
+    ici = im / PAR_METRE
+    cle(cam, im, monde(1.35, ici, 1.42), (math.radians(90) + .5 * math.atan((haut(ici + 9) - haut(ici)) / 9), 0, -cap(ici + 6)))
+    cle(suite, im, (*point(ici), 0), (0, 0, 0))
+    for o, x, ou, venant in mobiles: s = ou(ici); cle(o, im, monde(x, s, 0), (math.atan((haut(s + 2) - haut(s - 2)) / 4) * (-1 if venant else 1), 0, -cap(s) + (math.pi if venant else 0)))
 for act in bpy.data.actions:
     for f in (act.fcurves if hasattr(act, "fcurves") else [f for l in act.layers for s in l.strips for b in s.channelbags for f in b.fcurves]):
         for k in f.keyframe_points: k.interpolation = "LINEAR"
@@ -481,7 +484,7 @@ cy.max_bounces = 4; cy.diffuse_bounces = 1; cy.glossy_bounces = 3; cy.transmissi
 sc.view_settings.view_transform = "Raw"
 
 for im in lot:
-    f = os.path.join(os.path.abspath(a.sortie), ("matin-" if MATIN else "") + "%03d" % im + ".exr")
+    f = os.path.join(os.path.abspath(a.sortie), ("matin-" if MATIN else "") + "%04d" % im + ".exr")
     if os.path.exists(f) and len(lot) > 1: continue
     t0 = time.time(); sc.frame_set(im); re.filepath = f[:-4] + "_encours.exr"; bpy.ops.render.render(write_still=True); os.replace(re.filepath, f)   # un arrêt en plein calcul ne laisse pas d'image abîmée
     print("IMAGE", im, "%.1f s" % (time.time() - t0), flush=True)
