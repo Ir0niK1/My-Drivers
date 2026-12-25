@@ -7,6 +7,28 @@ using System.Windows.Forms;
 
 namespace MesPilotes
 {
+    /// <summary>Un texte posé au pixel près, lissé même si Windows ne lisse pas les siens.</summary>
+    class Mot : Label
+    {
+        public Mot() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); UseMnemonic = false; Margin = new Padding(0); AutoSize = true; }
+
+        public override Size GetPreferredSize(Size place)
+        {
+            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b))
+            {
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                var t = g.MeasureString(Text, Font, MaximumSize.Width > 0 ? MaximumSize.Width : 99999, StringFormat.GenericTypographic);
+                return new Size((int)Math.Ceiling(t.Width) + 1, (int)Math.Ceiling(t.Height) + 1);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor); e.Graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+            using (var b = new SolidBrush(ForeColor)) e.Graphics.DrawString(Text, Font, b, new RectangleF(0, 0, (MaximumSize.Width > 0 ? MaximumSize.Width : Width) + 1, Height + 2), StringFormat.GenericTypographic);
+        }
+    }
+
     /// <summary>Une ligne de liste, sans cadre : juste un filet en bas. Un point de couleur s'il y a quelque chose à dire.</summary>
     class Rang : Panel
     {
@@ -245,7 +267,7 @@ namespace MesPilotes
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Decor.Bord; Text = titre; AccessibleDescription = texte;
             SetStyle(ControlStyles.ResizeRedraw, true); DoubleBuffered = true;
             int large = P(550), utile = large - 2 * P(34);
-            Func<string, string, float, Color, int, Label> mots = (s, police, taille, c, l) => new Label { Text = s, Font = Polices.F(police, taille * ech), ForeColor = c, BackColor = Decor.Bord, AutoSize = true, MaximumSize = new Size(l, 0), UseMnemonic = false, UseCompatibleTextRendering = true, Margin = new Padding(0) };
+            Func<string, string, float, Color, int, Label> mots = (s, police, taille, c, l) => new Mot { Font = Polices.F(police, taille * ech), ForeColor = c, BackColor = Decor.Bord, MaximumSize = new Size(l, 0), Text = s };
             var t = mots(titre, "Barlow Medium", 27, Decor.Ivoire, utile); t.Location = new Point(P(34), P(34)); Controls.Add(t);
             var m = mots(texte.Replace("\r", ""), "Barlow", 17, Color.FromArgb(195, 208, 207), utile - P(Defileur.PlaceBarre));
             int haut = Math.Min(m.PreferredHeight + P(5), P(340));

@@ -86,7 +86,7 @@ namespace MesPilotes
             {
                 for (int x = 0; x < l; x++)
                 {
-                    int o = Math.Min(160, a[y * l + x] * 5 / 2), i = y * L + x, c = Points[i], t = (int)((uint)c >> 24);
+                    int o = Math.Min(130, a[y * l + x] * 2), i = y * L + x, c = Points[i], t = (int)((uint)c >> 24);
                     if (o > 1) Points[i] = (t + o * (255 - t) / 255) << 24 | (c & 0xFFFFFF);
                 }
                 debut[y] = 0; fin[y] = Math.Max(fin[y], l);

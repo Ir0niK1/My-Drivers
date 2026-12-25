@@ -131,6 +131,7 @@ namespace MesPilotes
         int HautPage { get { return P(Decor.Haut + Decor.Galbe); } }       // où commence une page
         internal static bool ToujoursAnimer = false;                              // pour filmer l'application
         bool Anime { get { return !immobile && (ToujoursAnimer || SystemInformation.IsMenuAnimationEnabled); } }
+        readonly List<Bouton> caches = new List<Bouton>();                 // boutons de l'accueil cachés par une page
         bool immobile, aRefaire;                                           // immobile : pour les photos des écrans
         Font F(string famille, float taille) { return Polices.F(famille, taille * ech); }
 
@@ -208,7 +209,7 @@ namespace MesPilotes
             foreach (Control c in Controls) if (c is Bouton) ((Bouton)c).Echelle = ech;
             agrandir.PleinEcran = plein; agrandir.AccessibleName = plein ? L.T("Quitter le plein écran", "Leave full screen") : L.T("Plein écran", "Full screen");
             choix.Bounds = PlacePage; moment = new Moment();
-            details.Visible = principal.Visible && TexteTropLong();
+            if (caches.Count == 0) details.Visible = principal.Visible && TexteTropLong(); else if (caches.Contains(principal)) { caches.Remove(details); if (TexteTropLong()) caches.Add(details); }
             Placer();
             if (ecran != null) ecran(); else Rafraichir();
         }
@@ -352,7 +353,7 @@ namespace MesPilotes
         /// <summary>La page est prête : le tableau de bord remonte avec elle. Pendant ce temps on n'en montre qu'une photo, pour que ce soit fluide.</summary>
         void Monter()
         {
-            if (montee >= 1 || !Anime || !Visible) { montee = monteeVisee = 1; choix.Bounds = PlacePage; choix.Visible = true; choix.BringToFront(); Rafraichir(); return; }
+            if (montee >= 1 || !Anime || !Visible) { montee = monteeVisee = 1; choix.Bounds = PlacePage; choix.Visible = true; choix.BringToFront(); Cacher(); Rafraichir(); return; }
             PhotoPage(); monteeVisee = 1; Bouger();
         }
 
@@ -383,8 +384,15 @@ namespace MesPilotes
 
         void FinMontee()
         {
-            if (montee >= 1) { choix.Bounds = PlacePage; choix.BringToFront(); choix.Update(); }
+            if (montee >= 1) { choix.Bounds = PlacePage; choix.BringToFront(); choix.Update(); Cacher(); }
             else moment.Page = null;
+        }
+
+        /// <summary>Les boutons de l'accueil sont sous la page : ils ne doivent plus prendre ni le clavier ni la souris.</summary>
+        void Cacher()
+        {
+            foreach (Control c in Controls) { var b = c as Bouton; if (b != null && b.Visible && !EnHaut(b)) caches.Add(b); }
+            foreach (var b in caches) b.Visible = false;
         }
 
         /// <summary>Referme la page : le tableau de bord redescend.</summary>
@@ -392,8 +400,10 @@ namespace MesPilotes
         {
             if (monteeVisee == 0) return;
             monteeVisee = 0;
+            foreach (var b in caches) b.Visible = true;
+            caches.Clear();
             if (!Anime || !Visible) { montee = 0; moment.Page = null; choix.Visible = false; return; }
-            PhotoPage(); choix.Visible = false; Bouger();
+            Placer(); PhotoPage(); choix.Visible = false; Bouger();
         }
 
         // ---------------------------------------------------------------- Mise en place : tout tombe sur 8, 13, 21, 34, 55 ou 89
@@ -911,7 +921,7 @@ namespace MesPilotes
 
         Label Texte(string s, string famille, float taille, Color c, int largeur)
         {
-            return new Label { Text = s, Font = F(famille, taille), ForeColor = c, BackColor = Decor.Bord, AutoSize = true, MaximumSize = new Size(largeur, 0), Margin = new Padding(0), UseMnemonic = false, UseCompatibleTextRendering = true };
+            return new Mot { Font = F(famille, taille), ForeColor = c, BackColor = Decor.Bord, MaximumSize = new Size(largeur, 0), Text = s };
         }
 
         /// <summary>Une liste qui défile, entre le titre et les commandes du bas.</summary>
