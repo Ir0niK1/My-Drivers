@@ -23,7 +23,7 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.5";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.6";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };

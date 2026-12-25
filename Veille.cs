@@ -20,7 +20,7 @@ namespace MesPilotes
 
         // Lisible seulement si le dépôt est public. Sinon l'application continue sans rien dire.
         const string DerniereVersion = "https://raw.githubusercontent.com/Ir0niK1/My-Drivers/main/version.txt";
-        public const string Telechargement = "https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe";
+        const string Programme = "https://raw.githubusercontent.com/Ir0niK1/My-Drivers/main/MyDrivers.exe", Empreinte = "https://raw.githubusercontent.com/Ir0niK1/My-Drivers/main/empreinte.txt";
 
         public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
 
@@ -35,6 +35,62 @@ namespace MesPilotes
         {
             try { return LireVersion(Reseau.Texte(DerniereVersion, Reseau.GitHub, null), Version); }
             catch (Exception) { return ""; }
+        }
+
+        // ---------------------------------------------------------------- My Drivers se remplace lui-même
+
+        const string Suffixe = ".ancien";
+
+        /// <summary>Télécharge la nouvelle version, la contrôle, prend la place de l'ancienne et la lance. L'appelant doit ensuite fermer l'application.</summary>
+        public static void Renouveler(string version, Action<long, long> avance)
+        {
+            string dossier = Fabricants.DossierProtege();
+            try
+            {
+                string neuf = Path.Combine(dossier, "MyDrivers.exe"), empreinte = Reseau.Texte(Empreinte, Reseau.GitHub, null).Trim();
+                Reseau.Fichier(Programme, Reseau.GitHub, null, neuf, avance);
+                Controler(neuf, empreinte, version);
+                Remplacer(neuf, Application.ExecutablePath, empreinte, "--nouvelle");
+            }
+            finally { try { Directory.Delete(dossier, true); } catch (Exception) { } }
+        }
+
+        /// <summary>Le fichier reçu doit être complet et porter le numéro annoncé.</summary>
+        public static void Controler(string fichier, string empreinte, string version)
+        {
+            if (!Regex.IsMatch(empreinte, "^[0-9a-f]{64}$") || !Fabricants.EmpreinteOk(fichier, empreinte) || Fabricants.Comparer(FileVersionInfo.GetVersionInfo(fichier).FileVersion ?? "", version) != 0)
+                throw new InvalidOperationException(L.T("Le fichier reçu n'est pas celui annoncé : rien n'a été changé. Réessaie dans quelques minutes.", "The file received isn't the announced one: nothing was changed. Try again in a few minutes."));
+        }
+
+        /// <summary>Windows laisse renommer un programme ouvert, pas l'effacer : l'ancien est mis de côté, et remis à sa place au moindre problème.</summary>
+        public static void Remplacer(string neuf, string cible, string empreinte, string arguments)
+        {
+            string ancien = cible + Suffixe;
+            if (File.Exists(ancien)) File.Delete(ancien);
+            File.Move(cible, ancien);
+            try
+            {
+                File.Copy(neuf, cible);
+                // Tant que ce fichier est ouvert en lecture, personne ne peut l'échanger entre le contrôle et le lancement.
+                using (new FileStream(cible, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (!Fabricants.EmpreinteOk(cible, empreinte)) throw new InvalidOperationException(L.T("La nouvelle version n'a pas pu être copiée.", "The new version couldn't be copied."));
+                    using (Process.Start(new ProcessStartInfo(cible, arguments) { UseShellExecute = false })) { }
+                }
+            }
+            catch (Exception)
+            {
+                if (File.Exists(cible)) File.Delete(cible);
+                File.Move(ancien, cible);
+                throw;
+            }
+        }
+
+        /// <summary>Au premier lancement de la nouvelle version : l'ancienne finit de se fermer, puis disparaît.</summary>
+        public static void Nettoyer(string cible)
+        {
+            for (int i = 0; i < 40 && File.Exists(cible + Suffixe); i++)
+                try { File.Delete(cible + Suffixe); } catch (Exception) { Thread.Sleep(500); }
         }
 
         // ---------------------------------------------------------------- Une fois par mois
