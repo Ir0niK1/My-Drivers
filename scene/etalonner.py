@@ -42,6 +42,7 @@ if __name__ == "__main__":
     from PIL import Image
     de, vers = sys.argv[1:3]; os.makedirs(vers, exist_ok=True)
     for f in sorted(glob.glob(de + "/*.exr")):
+        if "_encours" in f: continue
         s = os.path.join(vers, os.path.basename(f)[:-4] + ".png")
         if "--tout" not in sys.argv and os.path.exists(s) and os.path.getmtime(s) > os.path.getmtime(f): continue
         x = etalonner(lire(f), "matin" in f); g = np.random.default_rng(1).random(x.shape[:2])[:, :, None]

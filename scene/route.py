@@ -11,7 +11,7 @@ import bpy
 PAS, IMAGES, BLOCS = 90.0, 90, 8
 p = argparse.ArgumentParser()
 p.add_argument("sortie"); p.add_argument("--images", default="0"); p.add_argument("--large", type=int, default=1920)
-p.add_argument("--echantillons", type=int, default=48); p.add_argument("--matin", action="store_true"); p.add_argument("--fils", type=int, default=0)
+p.add_argument("--echantillons", type=int, default=48); p.add_argument("--matin", action="store_true"); p.add_argument("--fils", type=int, default=0); p.add_argument("--gpu", action="store_true")
 a = p.parse_args()
 os.makedirs(a.sortie, exist_ok=True)
 MATIN = a.matin
@@ -327,6 +327,10 @@ re.image_settings.file_format = "OPEN_EXR"; re.image_settings.color_mode = "RGB"
 if a.fils: re.threads_mode = "FIXED"; re.threads = a.fils
 re.use_persistent_data = True
 cy = sc.cycles; cy.device = "CPU"; cy.samples = a.echantillons; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02; cy.use_denoising = True; cy.denoiser = "OPENIMAGEDENOISE"
+if a.gpu:   # carte NVIDIA : bien plus rapide
+    pr = bpy.context.preferences.addons["cycles"].preferences; pr.compute_device_type = "OPTIX"; pr.get_devices()
+    for d in pr.devices: d.use = d.type == "OPTIX"
+    cy.device = "GPU"; cy.denoising_use_gpu = True; print("CARTES", [d.name for d in pr.devices if d.use], flush=True)
 cy.max_bounces = 4; cy.diffuse_bounces = 1; cy.glossy_bounces = 3; cy.transmission_bounces = 0; cy.sample_clamp_indirect = 4; cy.caustics_reflective = False; cy.caustics_refractive = False; cy.use_light_tree = True; cy.seed = 3
 sc.view_settings.view_transform = "Raw"
 
@@ -336,5 +340,5 @@ for m in a.images.split(","):
 for im in lot:
     f = os.path.join(os.path.abspath(a.sortie), ("matin" if MATIN else "%03d" % im) + ".exr")
     if os.path.exists(f) and len(lot) > 1: continue
-    t0 = time.time(); sc.frame_set(im); re.filepath = f; bpy.ops.render.render(write_still=True)
+    t0 = time.time(); sc.frame_set(im); re.filepath = f[:-4] + "_encours.exr"; bpy.ops.render.render(write_still=True); os.replace(re.filepath, f)   # un arrêt en plein calcul ne laisse pas d'image abîmée
     print("IMAGE", im, "%.1f s" % (time.time() - t0), flush=True)
