@@ -97,7 +97,6 @@ namespace MesPilotes
         Moment moment = new Moment();                                      // ce que montre la scène en ce moment
         float montee, monteeVisee;                                         // le tableau de bord : 0 à sa place, 1 remonté avec une page
         float apparition = 1;                                              // les textes arrivent en fondu
-        bool actif = true;
         readonly System.Windows.Forms.Timer images = new System.Windows.Forms.Timer { Interval = 30 };   // Windows arrondit à 31 ms : 32 images par seconde, régulières
         readonly Bouton principal, second, analyser, aide, sante, details, options, son, page, reduire, agrandir, fermer;
         bool plein;                                  // plein écran
@@ -176,8 +175,7 @@ namespace MesPilotes
 
             images.Tick += (s, e) => Avancer();
             Shown += (s, e) => { Activate(); if (demo || L.Reglage("Accueil") == "1") Lancer(); else Bienvenue(); };
-            Activated += (s, e) => { actif = true; Bouger(); };
-            Deactivate += (s, e) => actif = false;
+            Activated += (s, e) => Bouger();
             Resize += (s, e) => { if (WindowState != FormWindowState.Minimized && IsHandleCreated) { derniere = DateTime.Now; Rafraichir(); } };
             FormClosing += (s, e) =>
             {
@@ -282,10 +280,10 @@ namespace MesPilotes
                 if (arret < 0)
                 {
                     arret = Math.Ceiling((route + 13 - Repos) / Film.Ecart) * Film.Ecart + Repos;
-                    freinage = vitesse * Allure / (arret - route);
+                    freinage = vitesse * vitesse * Allure / 2 / (arret - route);   // un freinage régulier, comme un vrai
                 }
-                route += (arret - route) * Math.Min(1, dt * freinage);
-                vitesse = Math.Min(1, (arret - route) * freinage / Allure);
+                vitesse = Math.Min(vitesse, Math.Sqrt(2 * freinage * Math.Max(0, arret - route) / Allure) + 0.004);
+                route = Math.Min(arret, route + vitesse * Allure * dt);
                 if (arret - route < 0.02) { route = arret; vitesse = 0; }
             }
             bool lumiere = jour != jourVise && (jourVise < jour || vitesse == 0);   // le jour se lève une fois la voiture arrêtée
@@ -300,7 +298,7 @@ namespace MesPilotes
             if (Anime) decor.Avancer((float)dt, (float)vitesse, jour);
             if (bouge && montee == monteeVisee) FinMontee();
             Composer(!bouge && !fondu && !aRefaire);
-            if (Pose && (!Anime || jour >= 1 || !actif)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
+            if (Pose && (!Anime || jour >= 1 || ActiveForm == null)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
         }
 
         void Bouger() { derniere = DateTime.Now; if (Pose) images.Start(); }
@@ -444,7 +442,7 @@ namespace MesPilotes
             son.Location = new Point(reduire.Left - P(21) - son.Width, y);
             page.Location = new Point(son.Left - P(8) - page.Width, y);
             // Les boutons suivent le texte, sans jamais toucher le tableau de bord.
-            y = Math.Min(SousTitre + (int)Math.Min(HauteurTexte, P(HautTexte)) + P(34), Sol - P(21 + 55));
+            y = Math.Min(SousTitre + (int)Math.Min(Math.Max(HauteurTexte, occupe ? P(66) : 0), P(HautTexte)) + P(34), Sol - P(21 + 55));
             int x = P(Bord);
             foreach (var b in new[] { principal, second, details }) { b.Location = new Point(x, y); if (b.Visible) x = b.Right + P(13); }
             x = Droite; y = ClientSize.Height - P(34 + 34);
