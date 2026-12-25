@@ -38,8 +38,8 @@ namespace MesPilotes
         {
             int n = l.Count(c => c.Niveau == Niveau.Grave || c.Niveau == Niveau.Attention);
             var grave = l.FirstOrDefault(c => c.Niveau == Niveau.Grave);
-            if (grave != null) return "Santé du PC : " + grave.Titre.Substring(0, 1).ToLower() + grave.Titre.Substring(1) + ".";
-            return n == 0 ? "" : n == 1 ? "Santé du PC : 1 point à regarder." : "Santé du PC : " + n + " points à regarder.";
+            if (grave != null) return L.T("Santé du PC : ", "PC health: ") + grave.Titre.Substring(0, 1).ToLower() + grave.Titre.Substring(1) + ".";
+            return n == 0 ? "" : n == 1 ? L.T("Santé du PC : 1 point à regarder.", "PC health: 1 thing to look at.") : L.T("Santé du PC : ", "PC health: ") + n + L.T(" points à regarder.", " things to look at.");
         }
 
         static double Nombre(ManagementBaseObject o, string champ)
@@ -52,13 +52,13 @@ namespace MesPilotes
         /// <summary>sante : 0 bon, 1 alerte, 2 mauvais (Windows). usure : pourcentage consommé, -1 si inconnu.</summary>
         public static Constat Disque(string nom, int sante, double usure, double erreurs, bool pannePrevue)
         {
-            const string sauve = " Copie tes fichiers importants ailleurs dès maintenant, puis fais remplacer le disque.";
-            if (sante == 2 || pannePrevue) return new Constat { Titre = "Un disque est en train de lâcher", Texte = nom + " : Windows annonce une panne." + sauve, Niveau = Niveau.Grave };
-            if (sante == 1) return new Constat { Titre = "Un disque fatigue", Texte = nom + " : Windows signale un problème." + sauve, Niveau = Niveau.Grave };
-            if (usure >= 90) return new Constat { Titre = "Un disque est très usé", Texte = nom + " : " + usure.ToString("0") + " % de sa durée de vie est consommée." + sauve, Niveau = Niveau.Attention };
-            if (erreurs > 0) return new Constat { Titre = "Un disque a eu des erreurs", Texte = nom + " : " + erreurs.ToString("0") + " erreur(s) de lecture ou d'écriture non réparée(s). Garde une copie de tes fichiers importants.", Niveau = Niveau.Attention };
-            if (sante != 0) return new Constat { Titre = "Disque non vérifié", Texte = nom + " : ce disque ne donne pas son état à Windows.", Niveau = Niveau.Inconnu };
-            return new Constat { Titre = "Disque en bon état", Texte = nom + (usure >= 0 ? " : " + usure.ToString("0") + " % d'usure." : " : rien à signaler.") };
+            string sauve = L.T(" Copie tes fichiers importants ailleurs dès maintenant, puis fais remplacer le disque.", " Copy your important files elsewhere now, then have the drive replaced.");
+            if (sante == 2 || pannePrevue) return new Constat { Titre = L.T("Un disque est en train de lâcher", "A drive is failing"), Texte = nom + L.T(" : Windows annonce une panne.", ": Windows predicts a failure.") + sauve, Niveau = Niveau.Grave };
+            if (sante == 1) return new Constat { Titre = L.T("Un disque fatigue", "A drive is wearing out"), Texte = nom + L.T(" : Windows signale un problème.", ": Windows reports a problem.") + sauve, Niveau = Niveau.Grave };
+            if (usure >= 90) return new Constat { Titre = L.T("Un disque est très usé", "A drive is heavily worn"), Texte = nom + L.T(" : ", ": ") + usure.ToString("0") + L.T(" % de sa durée de vie est consommée.", "% of its life is used up.") + sauve, Niveau = Niveau.Attention };
+            if (erreurs > 0) return new Constat { Titre = L.T("Un disque a eu des erreurs", "A drive had errors"), Texte = nom + L.T(" : ", ": ") + erreurs.ToString("0") + L.T(" erreur(s) de lecture ou d'écriture non réparée(s). Garde une copie de tes fichiers importants.", " uncorrected read or write error(s). Keep a copy of your important files."), Niveau = Niveau.Attention };
+            if (sante != 0) return new Constat { Titre = L.T("Disque non vérifié", "Drive not checked"), Texte = nom + L.T(" : ce disque ne donne pas son état à Windows.", ": this drive doesn't report its condition to Windows."), Niveau = Niveau.Inconnu };
+            return new Constat { Titre = L.T("Disque en bon état", "Drive in good condition"), Texte = nom + (usure >= 0 ? " : " + usure.ToString("0") + L.T(" % d'usure.", "% worn.") : L.T(" : rien à signaler.", ": nothing to report.")) };
         }
 
         static void Disques(List<Constat> r)
@@ -77,18 +77,18 @@ namespace MesPilotes
             }
             // Les disques SATA annoncent aussi leur panne ici, sans donner leur nom.
             if (!r.Any(c => c.Niveau == Niveau.Grave) && Moteur.Wmi(@"root\wmi", "SELECT * FROM MSStorageDriver_FailurePredictStatus").Any(o => Moteur.Txt(o, "PredictFailure") == "True"))
-                r.Add(Disque("Un des disques du PC", 0, -1, 0, true));
+                r.Add(Disque(L.T("Un des disques du PC", "One of the PC's drives"), 0, -1, 0, true));
         }
 
         public static Constat Place(string lettre, long libre, long total, bool systeme)
         {
-            string t = lettre + " " + Moteur.Octets(libre) + " libres sur " + Moteur.Octets(total) + ".";
+            string t = lettre + " " + Moteur.Octets(libre) + L.T(" libres sur ", " free of ") + Moteur.Octets(total) + ".";
             const long Go = 1L << 30;
-            var menage = new Outil { Bouton = "Faire de la place", Programme = "explorer.exe", Arguments = "ms-settings:storagesense" };
-            if (systeme && libre < 5 * Go) return new Constat { Titre = "Le disque de Windows est plein", Texte = t + " Le PC peut ramer et les mises à jour échouer.", Niveau = Niveau.Grave, Outil = menage };
-            if (systeme && (libre < 20 * Go || libre < total / 10)) return new Constat { Titre = "Le disque de Windows est presque plein", Texte = t + " Garde au moins 10 % de libre pour qu'il reste rapide.", Niveau = Niveau.Attention, Outil = menage };
-            if (!systeme && libre < total / 20) return new Constat { Titre = "Un disque est presque plein", Texte = t, Niveau = Niveau.Attention, Outil = menage };
-            return new Constat { Titre = "Assez de place", Texte = t };
+            var menage = new Outil { Bouton = L.T("Faire de la place", "Free up space"), Programme = "explorer.exe", Arguments = "ms-settings:storagesense" };
+            if (systeme && libre < 5 * Go) return new Constat { Titre = L.T("Le disque de Windows est plein", "The Windows drive is full"), Texte = t + L.T(" Le PC peut ramer et les mises à jour échouer.", " The PC may slow down and updates may fail."), Niveau = Niveau.Grave, Outil = menage };
+            if (systeme && (libre < 20 * Go || libre < total / 10)) return new Constat { Titre = L.T("Le disque de Windows est presque plein", "The Windows drive is almost full"), Texte = t + L.T(" Garde au moins 10 % de libre pour qu'il reste rapide.", " Keep at least 10% free so it stays fast."), Niveau = Niveau.Attention, Outil = menage };
+            if (!systeme && libre < total / 20) return new Constat { Titre = L.T("Un disque est presque plein", "A drive is almost full"), Texte = t, Niveau = Niveau.Attention, Outil = menage };
+            return new Constat { Titre = L.T("Assez de place", "Enough space"), Texte = t };
         }
 
         static void Places(List<Constat> r)
@@ -107,12 +107,12 @@ namespace MesPilotes
             if (!m.Success || !uint.TryParse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c)) return "";
             switch (c & 0x0FFFFFFF)
             {
-                case 0x116: case 0x117: case 0x119: case 0x113: case 0x10E: return "Le pilote de la carte graphique est en cause, ou la carte elle-même.";
-                case 0x9F: case 0xD1: case 0xC4: case 0xD8: case 0xCE: case 0x133: case 0x1D3: return "Un pilote est sans doute en cause.";
-                case 0x1A: case 0x50: case 0x4E: case 0x2E: case 0x109: return "La mémoire est peut-être en cause. Windows sait la tester : cherche « Diagnostic de mémoire » dans le menu Démarrer.";
-                case 0x7A: case 0x77: case 0x7B: case 0xF4: case 0x154: case 0x24: return "Un disque est peut-être en cause. Garde une copie de tes fichiers importants.";
-                case 0x124: case 0x101: case 0x9C: return "Un composant est peut-être en cause : surchauffe, alimentation, overclocking ou processeur.";
-                default: return "La cause n'est pas évidente : si ça recommence, demande de l'aide avec le bouton « Aide ».";
+                case 0x116: case 0x117: case 0x119: case 0x113: case 0x10E: return L.T("Le pilote de la carte graphique est en cause, ou la carte elle-même.", "The graphics driver is to blame, or the card itself.");
+                case 0x9F: case 0xD1: case 0xC4: case 0xD8: case 0xCE: case 0x133: case 0x1D3: return L.T("Un pilote est sans doute en cause.", "A driver is probably to blame.");
+                case 0x1A: case 0x50: case 0x4E: case 0x2E: case 0x109: return L.T("La mémoire est peut-être en cause. Windows sait la tester : cherche « Diagnostic de mémoire » dans le menu Démarrer.", "Memory may be to blame. Windows can test it: search for “Memory Diagnostic” in the Start menu.");
+                case 0x7A: case 0x77: case 0x7B: case 0xF4: case 0x154: case 0x24: return L.T("Un disque est peut-être en cause. Garde une copie de tes fichiers importants.", "A drive may be to blame. Keep a copy of your important files.");
+                case 0x124: case 0x101: case 0x9C: return L.T("Un composant est peut-être en cause : surchauffe, alimentation, overclocking ou processeur.", "A component may be to blame: overheating, power supply, overclocking or processor.");
+                default: return L.T("La cause n'est pas évidente : si ça recommence, demande de l'aide avec le bouton « Aide ».", "The cause isn't obvious: if it happens again, ask for help with the “Help” button.");
             }
         }
 
@@ -121,11 +121,11 @@ namespace MesPilotes
             if (codes.Count > 0)
                 return new Constat
                 {
-                    Titre = codes.Count == 1 ? "1 écran bleu récent" : codes.Count + " écrans bleus récents", Niveau = codes.Count > 2 ? Niveau.Grave : Niveau.Attention,
-                    Texte = (dernier.HasValue ? "Le dernier date du " + dernier.Value.ToString("dd/MM/yyyy") + ". " : "") + Explication(codes[0]) + (codes[0] == "" ? "" : " (code " + codes[0] + ")")
+                    Titre = codes.Count == 1 ? L.T("1 écran bleu récent", "1 recent blue screen") : codes.Count + L.T(" écrans bleus récents", " recent blue screens"), Niveau = codes.Count > 2 ? Niveau.Grave : Niveau.Attention,
+                    Texte = (dernier.HasValue ? L.T("Le dernier date du ", "The last one was on ") + L.Jour(dernier.Value) + ". " : "") + Explication(codes[0]) + (codes[0] == "" ? "" : " (code " + codes[0] + ")")
                 };
-            if (coupures > 1) return new Constat { Titre = coupures + " arrêts brutaux récents", Texte = "Le PC s'est éteint sans prévenir en " + Jours + " jours : coupure de courant, bouton maintenu, surchauffe ou alimentation.", Niveau = Niveau.Attention };
-            return new Constat { Titre = "Aucun écran bleu", Texte = "Rien depuis " + Jours + " jours dans le journal de Windows." };
+            if (coupures > 1) return new Constat { Titre = coupures + L.T(" arrêts brutaux récents", " recent sudden shutdowns"), Texte = L.T("Le PC s'est éteint sans prévenir en ", "The PC turned off without warning within ") + Jours + L.T(" jours : coupure de courant, bouton maintenu, surchauffe ou alimentation.", " days: power cut, power button held down, overheating or power supply."), Niveau = Niveau.Attention };
+            return new Constat { Titre = L.T("Aucun écran bleu", "No blue screens"), Texte = L.T("Rien depuis ", "Nothing in the last ") + Jours + L.T(" jours dans le journal de Windows.", " days in the Windows log.") };
         }
 
         static List<KeyValuePair<DateTime?, string>> Evenements(string source, int numero)
@@ -146,15 +146,15 @@ namespace MesPilotes
                 int coupures = Evenements("Microsoft-Windows-Kernel-Power", 41).Count - bleus.Count;
                 r.Add(Plantages(bleus.Select(b => Regex.Match(b.Value, "0x[0-9a-f]{1,8}", RegexOptions.IgnoreCase).Value).ToList(), bleus.Count == 0 ? null : bleus[0].Key, coupures));
             }
-            catch (Exception) { r.Add(new Constat { Titre = "Écrans bleus non vérifiés", Texte = "Le journal de Windows est illisible.", Niveau = Niveau.Inconnu }); }
+            catch (Exception) { r.Add(new Constat { Titre = L.T("Écrans bleus non vérifiés", "Blue screens not checked"), Texte = L.T("Le journal de Windows est illisible.", "The Windows log can't be read."), Niveau = Niveau.Inconnu }); }
         }
 
         // ---------------------------------------------------------------- Températures
 
         public static Constat Chaleur(string quoi, double degres, double limite)
         {
-            string t = quoi + " : " + degres.ToString("0") + " °C.";
-            return degres >= limite ? new Constat { Titre = "Ça chauffe", Texte = t + " Dépoussière le PC et dégage ses aérations.", Niveau = Niveau.Attention } : new Constat { Titre = "Température normale", Texte = t };
+            string t = quoi + L.T(" : ", ": ") + degres.ToString("0") + " °C.";
+            return degres >= limite ? new Constat { Titre = L.T("Ça chauffe", "Running hot"), Texte = t + L.T(" Dépoussière le PC et dégage ses aérations.", " Dust the PC and clear its air vents."), Niveau = Niveau.Attention } : new Constat { Titre = L.T("Température normale", "Normal temperature"), Texte = t };
         }
 
         static void Temperatures(List<Constat> r)
@@ -163,16 +163,16 @@ namespace MesPilotes
             foreach (var o in Moteur.Wmi(Stockage, "SELECT * FROM MSFT_StorageReliabilityCounter"))
             {
                 double t = Nombre(o, "Temperature"); string nom;
-                if (t > 10 && t < 120 && noms.TryGetValue(Moteur.Txt(o, "DeviceId"), out nom)) r.Add(Chaleur("Disque " + nom, t, 70));
+                if (t > 10 && t < 120 && noms.TryGetValue(Moteur.Txt(o, "DeviceId"), out nom)) r.Add(Chaleur(L.T("Disque ", "Drive ") + nom, t, 70));
             }
             string smi = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "nvidia-smi.exe");
             if (File.Exists(smi))
             {
                 int code; double t;
                 string s = Logiciels.Lire(smi, "--query-gpu=temperature.gpu --format=csv,noheader", 1, out code).Trim().Split('\n')[0];
-                if (code == 0 && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out t)) r.Add(Chaleur("Carte graphique", t, 87));
+                if (code == 0 && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out t)) r.Add(Chaleur(L.Nom("Carte graphique"), t, 87));
             }
-            r.Add(new Constat { Titre = "Température du processeur non lue", Texte = "Windows ne la donne pas aux applications. Le BIOS ou l'outil de ta carte mère l'affiche.", Niveau = Niveau.Inconnu });
+            r.Add(new Constat { Titre = L.T("Température du processeur non lue", "Processor temperature not read"), Texte = L.T("Windows ne la donne pas aux applications. Le BIOS ou l'outil de ta carte mère l'affiche.", "Windows doesn't share it with apps. The BIOS or your motherboard's tool shows it."), Niveau = Niveau.Inconnu });
         }
 
         // ---------------------------------------------------------------- Mémoire, batterie, durée de marche
@@ -180,10 +180,10 @@ namespace MesPilotes
         public static Constat Ram(double totalKo, double libreKo)
         {
             double go = totalKo / 1048576; int pris = (int)Math.Round(100 - 100 * libreKo / totalKo);
-            string t = pris + " % utilisés sur " + go.ToString("0") + " Go.";
-            if (go < 7) return new Constat { Titre = "Peu de mémoire", Texte = t + " Avec moins de 8 Go, Windows rame vite. En ajouter aide souvent plus que tout le reste.", Niveau = Niveau.Attention };
-            if (pris >= 90) return new Constat { Titre = "Mémoire presque pleine", Texte = t + " Ferme les logiciels et les onglets dont tu ne te sers pas.", Niveau = Niveau.Attention };
-            return new Constat { Titre = "Mémoire suffisante", Texte = t };
+            string t = pris + L.T(" % utilisés sur ", "% used of ") + go.ToString("0") + L.T(" Go.", " GB.");
+            if (go < 7) return new Constat { Titre = L.T("Peu de mémoire", "Low memory"), Texte = t + L.T(" Avec moins de 8 Go, Windows rame vite. En ajouter aide souvent plus que tout le reste.", " With less than 8 GB, Windows slows down quickly. Adding more often helps more than anything else."), Niveau = Niveau.Attention };
+            if (pris >= 90) return new Constat { Titre = L.T("Mémoire presque pleine", "Memory almost full"), Texte = t + L.T(" Ferme les logiciels et les onglets dont tu ne te sers pas.", " Close the apps and tabs you aren't using."), Niveau = Niveau.Attention };
+            return new Constat { Titre = L.T("Mémoire suffisante", "Enough memory"), Texte = t };
         }
 
         static void Memoire(List<Constat> r)
@@ -195,8 +195,8 @@ namespace MesPilotes
         public static Constat Pile(double neuve, double pleine)
         {
             int p = (int)Math.Min(100, Math.Round(100 * pleine / neuve));
-            return p < 60 ? new Constat { Titre = "Batterie usée", Texte = "Elle ne garde plus que " + p + " % de sa capacité d'origine. La remplacer rendra de l'autonomie.", Niveau = Niveau.Attention }
-                : new Constat { Titre = "Batterie en bon état", Texte = "Elle garde " + p + " % de sa capacité d'origine." };
+            return p < 60 ? new Constat { Titre = L.T("Batterie usée", "Worn battery"), Texte = L.T("Elle ne garde plus que ", "It only holds ") + p + L.T(" % de sa capacité d'origine. La remplacer rendra de l'autonomie.", "% of its original capacity. Replacing it will bring back battery life."), Niveau = Niveau.Attention }
+                : new Constat { Titre = L.T("Batterie en bon état", "Battery in good condition"), Texte = L.T("Elle garde ", "It holds ") + p + L.T(" % de sa capacité d'origine.", "% of its original capacity.") };
         }
 
         static void Batterie(List<Constat> r)
@@ -218,7 +218,7 @@ namespace MesPilotes
         {
             var d = Demarrage(); if (d == DateTime.MinValue) return;
             int j = (int)(DateTime.Now - d).TotalDays;
-            if (j >= 14) r.Add(new Constat { Titre = "Pas redémarré depuis " + j + " jours", Texte = "Choisis « Redémarrer » dans le menu Démarrer. Éteindre ne suffit pas toujours à repartir de zéro.", Niveau = Niveau.Attention });
+            if (j >= 14) r.Add(new Constat { Titre = L.T("Pas redémarré depuis ", "Not restarted for ") + j + L.T(" jours", " days"), Texte = L.T("Choisis « Redémarrer » dans le menu Démarrer. Éteindre ne suffit pas toujours à repartir de zéro.", "Choose “Restart” in the Start menu. Shutting down isn't always enough for a fresh start."), Niveau = Niveau.Attention });
         }
     }
 }

@@ -27,7 +27,7 @@ jobs:
           $p = Start-Process .\MyDrivers.exe '--captures','captures' -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Captures trop longues' }
           if ($p.ExitCode -ne 0) { throw "Code $($p.ExitCode)" }
-          if ((Get-ChildItem captures\*.png).Count -ne 10) { throw 'Il manque des images' }
+          if ((Get-ChildItem captures\*.png).Count -ne 11) { throw 'Il manque des images' }
       - uses: actions/upload-artifact@v4
         with:
           name: captures

@@ -1,5 +1,7 @@
 # My Drivers
 
+[English](README.en.md)
+
 Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes et les logiciels courants en un clic. Elle fait aussi un bilan de santé du PC.
 
 **[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)**
@@ -62,6 +64,18 @@ L'application compare aussi sa version à `version.txt` de la branche main. Cela
 - `MyDrivers.exe --rapport fichier.txt` : analyse seule, sans fenêtre.
 
 - `MyDrivers.exe --captures dossier` : enregistre une image de chaque écran, avec les données fictives.
+
+## Langues
+
+L'application suit la langue de Windows : français, ou anglais pour toutes les autres. « Options » permet de changer. Dans le code, les deux textes sont côte à côte : `L.T("français", "anglais")`. `--langue en` ou `--langue fr` force une langue pour un seul lancement.
+
+## Désinstaller
+
+Décocher « Chercher des mises à jour chaque mois » dans « Options », puis supprimer `MyDrivers.exe` et `C:\ProgramData\MyDrivers` (ce dossier contient aussi les anciens pilotes gardés). Les réglages sont dans la clé de registre `HKCU\Software\My Drivers`.
+
+## Page de présentation
+
+`docs/index.html`, prête pour GitHub Pages : Settings, Pages, « Deploy from a branch », `main`, dossier `/docs`. Avec un compte GitHub gratuit, le dépôt doit être public.
 
 ## Musique
 

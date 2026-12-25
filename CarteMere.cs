@@ -31,7 +31,7 @@ namespace MesPilotes
                 if (p == null) continue;
                 id = Fabricants.Chaine(p, "PDId"); hash = Fabricants.Chaine(p, "PDHashedId"); break;
             }
-            if (string.IsNullOrEmpty(id)) throw new InvalidOperationException("carte « " + a.ModeleCarte + " » absente de sa liste");
+            if (string.IsNullOrEmpty(id)) throw new InvalidOperationException(L.T("carte « ", "card “") + a.ModeleCarte + L.T(" » absente de sa liste", "” is not on its list"));
             var liste = Demander("GetPDDrivers?website=global&pdid=" + Uri.EscapeDataString(id) + "&pdhashedid=" + Uri.EscapeDataString(hash) + "&model=" + Uri.EscapeDataString(a.ModeleCarte)
                 + "&osid=" + (a.Build >= 22000 ? "52" : "45") + "&cpu=");
             Ajouter(liste, a);
@@ -130,7 +130,7 @@ namespace MesPilotes
             return !m.Success ? null : new MajPilote
             {
                 Sortie = Fabricants.Jour(j.Groups[1].Value),
-                Source = "AMD", Chipset = true, Version = m.Groups[1].Value, Titre = "Chipset AMD " + m.Groups[1].Value + " (une fenêtre AMD s'ouvrira)", Url = m.Value, Referer = AmdPage,
+                Source = "AMD", Chipset = true, Version = m.Groups[1].Value, Titre = L.T("Chipset AMD ", "AMD chipset ") + m.Groups[1].Value + L.T(" (une fenêtre AMD s'ouvrira)", " (an AMD window will open)"), Url = m.Value, Referer = AmdPage,
                 Domaines = Reseau.Amd, Editeur = "Advanced Micro Devices", Mode = ModeInstall.Fenetre, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
             };
         }
@@ -138,7 +138,7 @@ namespace MesPilotes
         public static void ChercherChipsetAmd(Analyse a)
         {
             var m = LireChipsetAmd(Reseau.Texte(AmdPage, Reseau.Amd, null));
-            if (m == null) throw new InvalidOperationException("lien du chipset introuvable");
+            if (m == null) throw new InvalidOperationException(L.T("lien du chipset introuvable", "chipset link not found"));
             var ids = Fabricants.Precis(a.Pilotes.Where(p => p.Classe.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase)).SelectMany(p => p.Ids).Where(i => i.StartsWith(@"PCI\VEN_1022", StringComparison.OrdinalIgnoreCase)));
             if (a.VersionChipsetAmd != "" && Fabricants.Comparer(m.Version, a.VersionChipsetAmd) <= 0) { a.AJour.UnionWith(ids); return; }
             m.Ids = ids; a.Mises.Add(m);

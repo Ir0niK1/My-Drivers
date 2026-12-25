@@ -53,7 +53,7 @@ namespace MesPilotes
             {
                 p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (sortie) sortie.Append(e.Data).Append('\n'); };
                 p.Start(); p.BeginOutputReadLine();
-                if (!p.WaitForExit(minutes * 60000)) { try { p.Kill(); } catch (Exception) { } throw new TimeoutException("Pas de réponse après " + minutes + " minute(s)."); }
+                if (!p.WaitForExit(minutes * 60000)) { try { p.Kill(); } catch (Exception) { } throw new TimeoutException(L.T("Pas de réponse après ", "No answer after ") + minutes + " minute(s)."); }
                 p.WaitForExit();   // laisse arriver les dernières lignes
                 code = p.ExitCode;
             }
@@ -84,22 +84,22 @@ namespace MesPilotes
         public static void Chercher(Analyse a, Action<string> dire)
         {
             string w = Winget(); if (w == "") return;   // absent des anciens Windows : ce n'est pas une panne
-            dire("Recherche des mises à jour des logiciels…");
+            dire(L.T("Recherche des mises à jour des logiciels…", "Looking for app updates…"));
             try
             {
                 int code; string t = Lire(w, "upgrade --source winget --accept-source-agreements --disable-interactivity", 4, out code);
                 if (code != 0 && code != unchecked((int)0x8A15002B) && code != unchecked((int)0x8A150014)) throw new InvalidOperationException("0x" + code.ToString("X8"));
                 a.Mises.AddRange(LireTableau(t));
             }
-            catch (Exception e) { a.Avertissements.Add("Les logiciels n'ont pas pu être vérifiés (" + e.Message.Trim() + ")"); }
+            catch (Exception e) { a.Avertissements.Add(L.T("Les logiciels n'ont pas pu être vérifiés (", "Apps couldn't be checked (") + e.Message.Trim() + ")"); }
         }
 
         /// <summary>Renvoie vrai si un redémarrage est nécessaire.</summary>
         public static bool Installer(MajPilote m, Action<string, double> dire)
         {
-            if (!Regex.IsMatch(m.UpdateId, @"^[A-Za-z0-9][\w+.\-]+$")) throw new InvalidOperationException("Logiciel inconnu.");
-            string w = Winget(); if (w == "") throw new InvalidOperationException("winget est introuvable.");
-            dire("Mise à jour du logiciel", 0.3);
+            if (!Regex.IsMatch(m.UpdateId, @"^[A-Za-z0-9][\w+.\-]+$")) throw new InvalidOperationException(L.T("Logiciel inconnu.", "Unknown app."));
+            string w = Winget(); if (w == "") throw new InvalidOperationException(L.T("winget est introuvable.", "winget is missing."));
+            dire(L.T("Mise à jour du logiciel", "Updating the app"), 0.3);
             int code; Lire(w, "upgrade --id " + m.UpdateId + " --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements", 30, out code);
             string erreur = Erreur(code);
             if (erreur != "") throw new InvalidOperationException(erreur);
@@ -113,14 +113,14 @@ namespace MesPilotes
             if (code == 0 || Redemarrage(code)) return "";
             switch ((uint)code)
             {
-                case 0x8A150101: case 0x8A150103: return "Ferme ce logiciel, puis réessaie.";
-                case 0x8A150102: return "Une autre installation est en cours. Réessaie dans quelques minutes.";
-                case 0x8A150105: return "Il n'y a plus assez de place sur le disque.";
-                case 0x8A150107: return "Pas de connexion Internet.";
-                case 0x8A15010A: return "Redémarre le PC, puis réessaie.";
-                case 0x8A150056: return "Ce logiciel refuse d'être mis à jour par une application administrateur. Mets-le à jour depuis son propre menu.";
-                case 0x8A150011: return "Le fichier téléchargé ne correspond pas à celui annoncé : il n'a pas été lancé.";
-                default: return "winget a renvoyé l'erreur 0x" + code.ToString("X8") + ".";
+                case 0x8A150101: case 0x8A150103: return L.T("Ferme ce logiciel, puis réessaie.", "Close this app, then try again.");
+                case 0x8A150102: return L.T("Une autre installation est en cours. Réessaie dans quelques minutes.", "Another installation is running. Try again in a few minutes.");
+                case 0x8A150105: return L.T("Il n'y a plus assez de place sur le disque.", "There isn't enough space on the drive.");
+                case 0x8A150107: return L.T("Pas de connexion Internet.", "No internet connection.");
+                case 0x8A15010A: return L.T("Redémarre le PC, puis réessaie.", "Restart the PC, then try again.");
+                case 0x8A150056: return L.T("Ce logiciel refuse d'être mis à jour par une application administrateur. Mets-le à jour depuis son propre menu.", "This app refuses to be updated by an administrator app. Update it from its own menu.");
+                case 0x8A150011: return L.T("Le fichier téléchargé ne correspond pas à celui annoncé : il n'a pas été lancé.", "The downloaded file doesn't match the announced one: it was not run.");
+                default: return L.T("winget a renvoyé l'erreur 0x", "winget returned error 0x") + code.ToString("X8") + ".";
             }
         }
     }

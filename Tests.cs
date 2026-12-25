@@ -38,6 +38,7 @@ static class Tests
 
     static int Main(string[] args)
     {
+        L.Anglais = false;
         if (args.Contains("--reseau")) return EnLigne();
         if (args.Contains("--installation")) return Installation();
         V(Moteur.VersionNvidia("32.0.15.6192") == "561.92", "version NVIDIA");
@@ -73,6 +74,7 @@ static class Tests
         Fabricant();
         Nouveautes();
         PourTous();
+        DeuxLangues();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
         return ko;
@@ -239,6 +241,25 @@ static class Tests
         V(Aide.Nom(new Composant { Nom = "Casque d'Alice", DeviceId = @"BTHENUM\X" }) == "Appareil Bluetooth" && Aide.Nom(new Composant { Nom = "RTX", DeviceId = @"PCI\X" }) == "RTX", "aide : appareils personnels masqués");
         var d = Demo.Creer(); string resume = Aide.Resume(d, "", Demo.Histoire());
         V(resume.Contains("écran bleu") && resume.Contains("Logiciels à mettre à jour : 2") && !resume.Contains("Firefox"), "aide : résumé sans la liste des logiciels");
+    }
+
+    /// <summary>En anglais, plus aucun mot français ne doit passer.</summary>
+    static void DeuxLangues()
+    {
+        L.Anglais = true;
+        try
+        {
+            var a = Demo.Creer(); string s = Aide.Resume(a, "", Demo.Histoire()) + string.Join("\n", a.Outils.Select(o => o.Titre + " " + o.Explication + " " + o.Bouton));
+            foreach (var c in new[] { "0x116", "0x9f", "0x1a", "0x7a", "0x124", "0x1" }) s += "\n" + Sante.Explication(c);
+            foreach (var c in new[] { Sante.Disque("D", 1, 7, 0, false), Sante.Disque("D", 0, 95, 0, false), Sante.Disque("D", 5, -1, 0, false), Sante.Place("C:", 1, 1L << 40, true), Sante.Ram(4000000, 1000), Sante.Pile(9, 1), Sante.Chaleur("D", 99, 70), Sante.Plantages(new List<string>(), null, 4) }) s += "\n" + c.Titre + " " + c.Texte;
+            var fr = System.Text.RegularExpressions.Regex.Matches(s, @"\S*[éèêàçùôî«»]\S*|\b(le|la|les|des|du|un|une|vers|est|pas|mise|pilote|carte|Go|Mo|aucun|erreur)\b").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Value).Distinct().ToList();
+            V(fr.Count == 0, "anglais : rien n'est resté en français " + string.Join(" ", fr));
+            V(L.Nom("Carte graphique") == "Graphics card" && Veille.Annonce(2, "", "") == "2 updates are ready." && L.Jour(new DateTime(2026, 12, 5)) == "5 Dec 2026", "anglais : catégories, annonce et dates");
+        }
+        finally { L.Anglais = false; }
+        // Chaque catégorie montrée a sa traduction.
+        L.Anglais = true; var sans = Demo.Creer().Composants.Select(c => c.Categorie).Distinct().Where(c => c != "BIOS" && L.Nom(c) == c).ToList(); L.Anglais = false;
+        V(sans.Count == 0, "catégories traduites " + string.Join(" ", sans));
     }
 
     static void Zip(string f, string entree)

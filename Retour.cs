@@ -30,7 +30,7 @@ namespace MesPilotes
         public static string Preparer()
         {
             var d = new DirectoryInfo(Racine);
-            if (d.Exists && (d.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Le dossier " + Racine + " a été détourné.");
+            if (d.Exists && (d.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException(L.T("Le dossier ", "The folder ") + Racine + L.T(" a été détourné.", " has been redirected."));
             var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
             if (d.Exists && !admins.Equals(d.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)))
                 && !new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Equals(d.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier))))
@@ -73,7 +73,7 @@ namespace MesPilotes
             if (avec.Count == 0) return null;
             if (new DriveInfo(Path.GetPathRoot(Dossiers.Racine)).AvailableFreeSpace < 8L << 30) return null;
             Dossiers.Preparer();
-            var s = new Sauvegarde { Id = Guid.NewGuid().ToString("N"), Nom = avec[0].Nom, Source = m.Source, Avant = avec[0].Version, Apres = m.Version, Titre = m.Titre, Date = DateTime.Now.ToString("dd/MM/yyyy HH:mm") };
+            var s = new Sauvegarde { Id = Guid.NewGuid().ToString("N"), Nom = avec[0].Nom, Source = m.Source, Avant = avec[0].Version, Apres = m.Version, Titre = m.Titre, Date = L.Heure(DateTime.Now) };
             Directory.CreateDirectory(Dossier(s));
             foreach (var inf in avec.Select(p => p.Inf).Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -99,7 +99,7 @@ namespace MesPilotes
         /// <summary>Vrai si l'utilisateur a déjà retiré cette version : on ne la remet pas d'office.</summary>
         public static bool DejaRetire(MajPilote m, List<Sauvegarde> journal)
         {
-            return journal.Any(s => s.Remis && s.Source == m.Source && s.Titre == m.Titre
+            return journal.Any(s => s.Remis && s.Source == m.Source && (m.Version != "" && s.Apres != "" ? s.Apres == m.Version : s.Titre == m.Titre)
                 && s.Appareils.Any(x => m.Appareils.Any(p => p.Ids.Contains(x.HardwareId, StringComparer.OrdinalIgnoreCase))));
         }
 
@@ -131,10 +131,10 @@ namespace MesPilotes
                 }
                 catch (Exception e) { erreur = Moteur.Message(e); }
             }
-            if (remis == 0) throw new InvalidOperationException("L'ancien pilote n'a pas pu être remis : " + erreur);
+            if (remis == 0) throw new InvalidOperationException(L.T("L'ancien pilote n'a pas pu être remis : ", "The older driver couldn't be restored: ") + erreur);
             var l = Lire(); foreach (var v in l.Where(v => v.Id == s.Id)) v.Remis = true; Ecrire(l);
-            Historique.Noter(new Evenement { Nom = s.Nom, Source = s.Source, Avant = s.Apres, Apres = s.Avant, Ok = erreur == "", Resultat = erreur == "" ? "ancien pilote remis" : "remis en partie" });
-            if (erreur != "") throw new InvalidOperationException(remis + " périphérique(s) remis, mais pas tous : " + erreur);
+            Historique.Noter(new Evenement { Nom = s.Nom, Source = s.Source, Avant = s.Apres, Apres = s.Avant, Ok = erreur == "", Resultat = erreur == "" ? L.T("ancien pilote remis", "older driver restored") : L.T("remis en partie", "partly restored") });
+            if (erreur != "") throw new InvalidOperationException(remis + L.T(" périphérique(s) remis, mais pas tous : ", " device(s) restored, but not all: ") + erreur);
             return redemarrer;
         }
     }

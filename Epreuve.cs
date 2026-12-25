@@ -69,7 +69,7 @@ namespace MesPilotes
 
         static string Nom(AppareilVu a)
         {
-            return a.Classe == "MEDIA" ? "Le son" : a.Classe == "BLUETOOTH" ? "Le Bluetooth" : a.Classe == "DISPLAY" ? "La carte graphique" : SansFil(a.Nom) ? "Le Wi-Fi" : "Le réseau par câble";
+            return a.Classe == "MEDIA" ? L.T("Le son", "Sound") : a.Classe == "BLUETOOTH" ? L.T("Le Bluetooth", "Bluetooth") : a.Classe == "DISPLAY" ? L.T("La carte graphique", "The graphics card") : SansFil(a.Nom) ? L.T("Le Wi-Fi", "Wi-Fi") : L.T("Le réseau par câble", "Wired network");
         }
 
         public static List<Souci> Comparer(Cliche avant, Cliche apres)
@@ -80,13 +80,13 @@ namespace MesPilotes
                 var b = apres.Appareils.FirstOrDefault(x => x.Id.Equals(a.Id, StringComparison.OrdinalIgnoreCase));
                 bool perdu = b == null ? a.Classe == "BLUETOOTH" || !a.Id.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase)   // une clé ou un casque USB a pu être débranché
                     : b.Code != 14 && Moteur.EstUnePanne(b.Code);
-                if (perdu) r.Add(new Souci { Texte = Nom(a) + " ne répond plus (" + a.Nom + ").", Ids = a.Ids });
+                if (perdu) r.Add(new Souci { Texte = Nom(a) + L.T(" ne répond plus (", " no longer responds (") + a.Nom + ").", Ids = a.Ids });
             }
             Func<string, List<string>> ids = c => avant.Appareils.Where(a => a.Classe == c).SelectMany(a => a.Ids).ToList();
             Func<string, bool> dit = debut => r.Any(s => s.Texte.StartsWith(debut));
-            if (avant.Son && !apres.Son && !dit("Le son")) r.Add(new Souci { Texte = "Windows ne trouve plus de sortie de son.", Ids = ids("MEDIA") });
-            if ((avant.Wifi || avant.Cable) && !apres.Wifi && !apres.Cable && !dit("Le Wi-Fi") && !dit("Le réseau"))
-                r.Add(new Souci { Texte = "La connexion au réseau est perdue.", Ids = ids("NET") });
+            if (avant.Son && !apres.Son && !dit(L.T("Le son", "Sound"))) r.Add(new Souci { Texte = L.T("Windows ne trouve plus de sortie de son.", "Windows can't find a sound output any more."), Ids = ids("MEDIA") });
+            if ((avant.Wifi || avant.Cable) && !apres.Wifi && !apres.Cable && !dit(L.T("Le Wi-Fi", "Wi-Fi")) && !dit(L.T("Le réseau", "Wired")))
+                r.Add(new Souci { Texte = L.T("La connexion au réseau est perdue.", "The network connection is lost."), Ids = ids("NET") });
             return r;
         }
 
@@ -104,11 +104,11 @@ namespace MesPilotes
         public static string Bilan(Cliche c)
         {
             var l = new List<string>();
-            if (c.Son) l.Add("le son"); if (c.Wifi || c.Cable) l.Add("le réseau");
-            if (c.Appareils.Any(a => a.Code == 0 && a.Classe == "BLUETOOTH")) l.Add("le Bluetooth");
+            if (c.Son) l.Add(L.T("le son", "sound")); if (c.Wifi || c.Cable) l.Add(L.T("le réseau", "network"));
+            if (c.Appareils.Any(a => a.Code == 0 && a.Classe == "BLUETOOTH")) l.Add(L.T("le Bluetooth", "Bluetooth"));
             if (l.Count == 0) return "";
-            string s = l.Count == 1 ? l[0] : string.Join(", ", l.Take(l.Count - 1)) + " et " + l.Last();
-            return "Vérifié : " + s + (l.Count == 1 ? " répond toujours." : " répondent toujours.");
+            string s = l.Count == 1 ? l[0] : string.Join(", ", l.Take(l.Count - 1)) + L.T(" et ", " and ") + l.Last();
+            return L.T("Vérifié : ", "Checked: ") + s + (l.Count == 1 ? L.T(" répond toujours.", " still responds.") : L.T(" répondent toujours.", " still respond."));
         }
 
         /// <summary>Les anciens pilotes de cette installation qui peuvent réparer ces soucis.</summary>

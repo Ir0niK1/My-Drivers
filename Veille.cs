@@ -53,7 +53,7 @@ namespace MesPilotes
         {
             string mois = string.Concat(new[] { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }.Select(m => "<" + m + "/>"));
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">"
-                + "<RegistrationInfo><Description>Cherche de nouveaux pilotes une fois par mois. N'installe rien.</Description></RegistrationInfo>"
+                + "<RegistrationInfo><Description>" + SecurityElement.Escape(L.T("Cherche des mises à jour une fois par mois. N'installe rien.", "Looks for updates once a month. Installs nothing.")) + "</Description></RegistrationInfo>"
                 + "<Triggers><CalendarTrigger><StartBoundary>" + debut.ToString("yyyy-MM-dd") + "T18:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByMonth><DaysOfMonth><Day>" + Math.Min(28, debut.Day)
                 + "</Day></DaysOfMonth><Months>" + mois + "</Months></ScheduleByMonth></CalendarTrigger></Triggers>"
                 + "<Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>"
@@ -77,13 +77,13 @@ namespace MesPilotes
             Copier();
             string xml = Path.Combine(Dossiers.Racine, "tache.xml");
             File.WriteAllText(xml, Xml(Copie, WindowsIdentity.GetCurrent().User.Value, DateTime.Now), Encoding.Unicode);
-            try { if (Fabricants.Lancer(Schtasks, "/Create /F /TN \"" + Tache + "\" /XML \"" + xml + "\"", false, 1) != 0) throw new InvalidOperationException("Windows a refusé la vérification mensuelle."); }
+            try { if (Fabricants.Lancer(Schtasks, "/Create /F /TN \"" + Tache + "\" /XML \"" + xml + "\"", false, 1) != 0) throw new InvalidOperationException(L.T("Windows a refusé la vérification mensuelle.", "Windows refused the monthly check.")); }
             finally { File.Delete(xml); }
         }
 
         public static void Couper()
         {
-            if (Fabricants.Lancer(Schtasks, "/Delete /F /TN \"" + Tache + "\"", false, 1) != 0) throw new InvalidOperationException("Windows n'a pas pu retirer la vérification mensuelle.");
+            if (Fabricants.Lancer(Schtasks, "/Delete /F /TN \"" + Tache + "\"", false, 1) != 0) throw new InvalidOperationException(L.T("Windows n'a pas pu retirer la vérification mensuelle.", "Windows couldn't remove the monthly check."));
             try { File.Delete(Copie); } catch (Exception) { }
         }
 
@@ -99,8 +99,8 @@ namespace MesPilotes
 
         public static string Annonce(int mises, string version, string sante)
         {
-            string s = mises == 0 ? "" : mises == 1 ? "1 mise à jour est prête." : mises + " mises à jour sont prêtes.";
-            if (version != "") s += (s == "" ? "" : "\n") + "My Drivers " + version + " est sortie.";
+            string s = mises == 0 ? "" : mises == 1 ? L.T("1 mise à jour est prête.", "1 update is ready.") : mises + L.T(" mises à jour sont prêtes.", " updates are ready.");
+            if (version != "") s += (s == "" ? "" : "\n") + "My Drivers " + version + L.T(" est sortie.", " is out.");
             if (sante != "") s += (s == "" ? "" : "\n") + sante;
             return s;
         }
@@ -120,7 +120,7 @@ namespace MesPilotes
                 EventHandler oui = (s, e) => { ouvrir = true; Application.ExitThread(); };
                 icone.BalloonTipClicked += oui; icone.Click += oui;
                 fin.Tick += (s, e) => Application.ExitThread(); fin.Start();
-                icone.ShowBalloonTip(15000, "My Drivers", texte + "\nClique pour voir.", ToolTipIcon.None);
+                icone.ShowBalloonTip(15000, "My Drivers", texte + L.T("\nClique pour voir.", "\nClick to see."), ToolTipIcon.None);
                 Application.Run();
                 icone.Visible = false;
             }

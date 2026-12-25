@@ -126,9 +126,9 @@ namespace MesPilotes
 
         public static string Octets(double n)
         {
-            if (n >= 1099511627776d * 0.9) return (n / 1099511627776d).ToString("0.#") + " To";
-            if (n >= 1073741824d) return (n / 1073741824d).ToString("0") + " Go";
-            return n < 1048576d ? "moins de 1 Mo" : (n / 1048576d).ToString("0") + " Mo";
+            if (n >= 1099511627776d * 0.9) return (n / 1099511627776d).ToString("0.#") + L.T(" To", " TB");
+            if (n >= 1073741824d) return (n / 1073741824d).ToString("0") + L.T(" Go", " GB");
+            return n < 1048576d ? L.T("moins de 1 Mo", "less than 1 MB") : (n / 1048576d).ToString("0") + L.T(" Mo", " MB");
         }
 
         static bool Contient(string s, params string[] mots)
@@ -159,7 +159,7 @@ namespace MesPilotes
             var a = new Analyse();
             string fabPc = "", modelePc = "", fabCarte = "", modeleCarte = "", cpu = "";
 
-            dire("Lecture des composants…");
+            dire(L.T("Lecture des composants…", "Reading components…"));
             foreach (var o in Wmi("SELECT Manufacturer, Model FROM Win32_ComputerSystem")) { fabPc = Txt(o, "Manufacturer"); modelePc = Txt(o, "Model"); }
             foreach (var o in Wmi("SELECT Caption, BuildNumber FROM Win32_OperatingSystem")) { a.Windows = Txt(o, "Caption") + " (" + Txt(o, "BuildNumber") + ")"; int.TryParse(Txt(o, "BuildNumber"), out a.Build); }
             try { using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) a.VersionWindows = Convert.ToString(k.GetValue("DisplayVersion")); } catch (Exception) { }
@@ -184,7 +184,7 @@ namespace MesPilotes
                 vitesse = Txt(o, "Speed");
             }
             if (barrettes > 0)
-                a.Composants.Add(new Composant { Categorie = "Mémoire", Nom = Octets(ram) + " (" + barrettes + (barrettes > 1 ? " barrettes" : " barrette") + (vitesse == "" ? ")" : ", " + vitesse + " MHz)") });
+                a.Composants.Add(new Composant { Categorie = "Mémoire", Nom = Octets(ram) + " (" + barrettes + (barrettes > 1 ? L.T(" barrettes", " sticks") : L.T(" barrette", " stick")) + (vitesse == "" ? ")" : ", " + vitesse + " MHz)") });
             foreach (var o in Wmi("SELECT Model, Size FROM Win32_DiskDrive"))
             {
                 double t; double.TryParse(Txt(o, "Size"), out t);
@@ -194,7 +194,7 @@ namespace MesPilotes
             a.Ordinateur = NomOrdinateur(fabPc, modelePc, fabCarte, modeleCarte);
 
             // État de chaque périphérique et identifiants matériels
-            dire("Lecture des périphériques…");
+            dire(L.T("Lecture des périphériques…", "Reading devices…"));
             var pannes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var noms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var ids = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -207,7 +207,7 @@ namespace MesPilotes
                 if (EstUnePanne(code)) pannes[id] = code;
             }
 
-            dire("Lecture des pilotes installés (cela peut prendre une minute)…");
+            dire(L.T("Lecture des pilotes installés (cela peut prendre une minute)…", "Reading installed drivers (this can take a minute)…"));
             var bruts = new List<Composant>();
             var vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var o in Wmi("SELECT DeviceID, DeviceName, DeviceClass, DriverProviderName, DriverVersion, DriverDate, Manufacturer, InfName FROM Win32_PnPSignedDriver"))
@@ -232,7 +232,7 @@ namespace MesPilotes
             foreach (var p in pannes.Where(p => !vus.Contains(p.Key)))
                 bruts.Add(new Composant
                 {
-                    Categorie = "Autre", Nom = string.IsNullOrEmpty(noms[p.Key]) ? "Périphérique inconnu" : noms[p.Key],
+                    Categorie = "Autre", Nom = string.IsNullOrEmpty(noms[p.Key]) ? L.T("Périphérique inconnu", "Unknown device") : noms[p.Key],
                     Etat = Etat.Probleme, Detail = Panne(p.Value), Ids = ids[p.Key], DeviceId = p.Key
                 });
 
@@ -241,7 +241,7 @@ namespace MesPilotes
             a.Composants.AddRange(Regrouper(bruts));
             a.Outils = OutilsPour(fabPc, modelePc, fabCarte, modeleCarte, cpu, a.Composants);
             Marquer(a);
-            dire("Bilan de santé du PC…");
+            dire(L.T("Bilan de santé du PC…", "Checking PC health…"));
             a.Sante = Sante.Examiner();
             return a;
         }
@@ -263,13 +263,13 @@ namespace MesPilotes
         {
             switch (code)
             {
-                case 28: return "Aucun pilote installé";
-                case 10: return "Ne démarre pas";
-                case 14: return "Redémarrage nécessaire";
-                case 31: case 39: case 37: return "Pilote illisible ou abîmé";
-                case 43: return "Arrêté par Windows (erreur 43)";
-                case 52: return "Pilote non signé";
-                default: return "Erreur " + code;
+                case 28: return L.T("Aucun pilote installé", "No driver installed");
+                case 10: return L.T("Ne démarre pas", "Doesn't start");
+                case 14: return L.T("Redémarrage nécessaire", "Restart needed");
+                case 31: case 39: case 37: return L.T("Pilote illisible ou abîmé", "Driver unreadable or damaged");
+                case 43: return L.T("Arrêté par Windows (erreur 43)", "Stopped by Windows (error 43)");
+                case 52: return L.T("Pilote non signé", "Unsigned driver");
+                default: return L.T("Erreur ", "Error ") + code;
             }
         }
 
@@ -293,7 +293,7 @@ namespace MesPilotes
                 .GroupBy(c => c.Categorie + "|" + c.Fournisseur).Select(g =>
                 {
                     var f = Fusion(g);
-                    if (g.Count() > 1) f.Nom = g.Key.Split(new[] { '|' })[1] + " (" + g.Count() + " éléments)";
+                    if (g.Count() > 1) f.Nom = g.Key.Split(new[] { '|' })[1] + " (" + g.Count() + L.T(" éléments)", " items)");
                     return f;
                 }));
             return sortie;
@@ -321,7 +321,7 @@ namespace MesPilotes
 
         static Outil Page(string titre, string explication, string url)
         {
-            return new Outil { Titre = titre, Explication = explication, Bouton = "Ouvrir le site", Programme = "explorer.exe", Arguments = "\"" + url + "\"" };
+            return new Outil { Titre = titre, Explication = explication, Bouton = L.T("Ouvrir le site", "Open the site"), Programme = "explorer.exe", Arguments = "\"" + url + "\"" };
         }
 
         public static List<Outil> OutilsPour(string fabPc, string modelePc, string fabCarte, string modeleCarte, string cpu, List<Composant> comps)
@@ -335,34 +335,34 @@ namespace MesPilotes
                 string exe = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                     @"NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe");
                 if (File.Exists(exe))
-                    r.Add(new Outil { Titre = "Carte graphique NVIDIA", Explication = "Onglet Pilotes, puis Télécharger et Installer.", Bouton = "Ouvrir NVIDIA App", Programme = "explorer.exe", Arguments = "\"" + exe + "\"" });
+                    r.Add(new Outil { Titre = L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), Explication = L.T("Onglet Pilotes, puis Télécharger et Installer.", "Drivers tab, then Download and Install."), Bouton = L.T("Ouvrir NVIDIA App", "Open NVIDIA App"), Programme = "explorer.exe", Arguments = "\"" + exe + "\"" });
                 else
-                    r.Add(Page("Carte graphique NVIDIA", "Installe NVIDIA App, puis va dans l'onglet Pilotes.", "https://www.nvidia.com/en-us/software/nvidia-app/"));
+                    r.Add(Page(L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), L.T("Installe NVIDIA App, puis va dans l'onglet Pilotes.", "Install NVIDIA App, then open the Drivers tab."), "https://www.nvidia.com/en-us/software/nvidia-app/"));
             }
             if (a(new[] { "radeon", "amd" }) || Contient(cpu, "ryzen", "amd"))
-                r.Add(Page("AMD (graphique et chipset)", "Prends l'outil de détection automatique.", "https://www.amd.com/en/support/download/drivers.html"));
+                r.Add(Page(L.T("AMD (graphique et chipset)", "AMD (graphics and chipset)"), L.T("Prends l'outil de détection automatique.", "Get the auto-detect tool."), "https://www.amd.com/en/support/download/drivers.html"));
 
             // PC de marque : le fabricant du PC. PC monté : le fabricant de la carte mère.
             bool marque = Contient(fabPc, "dell", "alienware", "hewlett", "lenovo", "acer") || Regex.IsMatch(fabPc ?? "", @"\bHP\b", RegexOptions.IgnoreCase);
             string fab = marque ? fabPc : (string.IsNullOrEmpty(fabCarte) ? fabPc : fabCarte);
             string modele = marque ? modelePc : modeleCarte;
-            string cherche = "Cherche « " + modele + " » : chipset, son, réseau.";
+            string cherche = L.T("Cherche « ", "Search for “") + modele + L.T(" » : chipset, son, réseau.", "”: chipset, sound, network.");
             if (Contient(fab, "micro-star", "msi"))
             {
                 if (AppStore("9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p"))
-                    r.Add(new Outil { Titre = "Carte mère MSI", Explication = "Support, Live Update, Analyse. Ne coche pas Norton.", Bouton = "Ouvrir MSI Center", Programme = "explorer.exe", Arguments = @"shell:AppsFolder\9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p!App" });
-                else r.Add(Page("Carte mère MSI", cherche, "https://www.msi.com/support/download"));
+                    r.Add(new Outil { Titre = L.T("Carte mère MSI", "MSI motherboard"), Explication = L.T("Support, Live Update, Analyse. Ne coche pas Norton.", "Support, Live Update, Scan. Don't tick Norton."), Bouton = L.T("Ouvrir MSI Center", "Open MSI Center"), Programme = "explorer.exe", Arguments = @"shell:AppsFolder\9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p!App" });
+                else r.Add(Page(L.T("Carte mère MSI", "MSI motherboard"), cherche, "https://www.msi.com/support/download"));
             }
             else if (Contient(fab, "asus")) r.Add(Page("ASUS", cherche, "https://www.asus.com/support/download-center/"));
-            else if (Contient(fab, "gigabyte")) r.Add(Page("Carte mère Gigabyte", cherche, "https://www.gigabyte.com/Support"));
-            else if (Contient(fab, "asrock")) r.Add(Page("Carte mère ASRock", cherche, "https://www.asrock.com/support/index.asp"));
+            else if (Contient(fab, "gigabyte")) r.Add(Page(L.T("Carte mère Gigabyte", "Gigabyte motherboard"), cherche, "https://www.gigabyte.com/Support"));
+            else if (Contient(fab, "asrock")) r.Add(Page(L.T("Carte mère ASRock", "ASRock motherboard"), cherche, "https://www.asrock.com/support/index.asp"));
             else if (Contient(fab, "dell", "alienware")) r.Add(Page("PC Dell", cherche, "https://www.dell.com/support/home"));
             else if (Contient(fab, "hewlett") || Regex.IsMatch(fab ?? "", @"\bHP\b", RegexOptions.IgnoreCase)) r.Add(Page("PC HP", cherche, "https://support.hp.com/drivers"));
             else if (Contient(fab, "lenovo")) r.Add(Page("PC Lenovo", cherche, "https://support.lenovo.com"));
             else if (Contient(fab, "acer")) r.Add(Page("PC Acer", cherche, "https://www.acer.com/support"));
 
             if (Contient(cpu, "intel") || a(new[] { "intel" }) || comps.Any(c => Contient(c.Nom, "intel") && (c.Categorie == "Réseau" || c.Categorie == "Bluetooth")))
-                r.Add(Page("Intel (Wi-Fi, Bluetooth, graphique)", "Installe l'assistant Intel, il cherche tout seul.", "https://www.intel.com/content/www/us/en/support/detect.html"));
+                r.Add(Page(L.T("Intel (Wi-Fi, Bluetooth, graphique)", "Intel (Wi-Fi, Bluetooth, graphics)"), L.T("Installe l'assistant Intel, il cherche tout seul.", "Install the Intel assistant, it searches by itself."), "https://www.intel.com/content/www/us/en/support/detect.html"));
             return r;
         }
 
@@ -377,13 +377,13 @@ namespace MesPilotes
         static dynamic Creer(string progId)
         {
             Type t = Type.GetTypeFromProgID(progId);
-            if (t == null) throw new InvalidOperationException("Windows Update est introuvable sur ce PC.");
+            if (t == null) throw new InvalidOperationException(L.T("Windows Update est introuvable sur ce PC.", "Windows Update is missing on this PC."));
             return Activator.CreateInstance(t);
         }
 
         public static void ChercherMises(Analyse a, Action<string> dire)
         {
-            dire("Recherche des pilotes sur Windows Update (quelques minutes parfois)…");
+            dire(L.T("Recherche des pilotes sur Windows Update (quelques minutes parfois)…", "Looking for drivers on Windows Update (sometimes a few minutes)…"));
             a.Mises.Clear(); a.AJour.Clear(); a.Avertissements.Clear(); a.ErreurWindowsUpdate = "";
             try
             {
@@ -395,7 +395,7 @@ namespace MesPilotes
                 Ajouter(a, vus, chercheur.Search(b));
                 // Les pilotes « facultatifs » ne sortent pas dans la recherche normale.
                 try { Ajouter(a, vus, chercheur.Search(b + " and DeploymentAction='OptionalInstallation'")); }
-                catch (Exception) { a.ErreurWindowsUpdate = "Les pilotes facultatifs n'ont pas pu être vérifiés."; }
+                catch (Exception) { a.ErreurWindowsUpdate = L.T("Les pilotes facultatifs n'ont pas pu être vérifiés.", "Optional drivers couldn't be checked."); }
             }
             catch (Exception e) { a.ErreurWindowsUpdate = Message(e); }
             RetirerPlusAnciens(a);
@@ -527,7 +527,7 @@ namespace MesPilotes
                 using (var c = new ManagementClass("\\\\.\\root\\default", "SystemRestore", null))
                 {
                     var p = c.GetMethodParameters("CreateRestorePoint");
-                    p["Description"] = "Avant My Drivers";
+                    p["Description"] = L.T("Avant My Drivers", "Before My Drivers");
                     p["RestorePointType"] = 10;   // installation de pilote
                     p["EventType"] = 100;
                     var r = c.InvokeMethod("CreateRestorePoint", p, null);
@@ -563,7 +563,7 @@ namespace MesPilotes
                     {
                         if (!m.Firmware && m.Mode != ModeInstall.Logiciel)
                         {
-                            avance("Copie de l'ancien pilote", 0);
+                            avance(L.T("Copie de l'ancien pilote", "Copying the older driver"), 0);
                             try { avant = Retour.Preparer(m); } catch (Exception) { }   // sans copie, il reste le point de restauration
                         }
                         if (m.Mode == ModeInstall.WindowsUpdate)
@@ -578,7 +578,7 @@ namespace MesPilotes
                             res.ARedemarrer = Fabricants.Installer(m, dossier, avance);
                             // Un installateur peut finir « sans erreur » sans rien changer : on relit la version.
                             if (!res.ARedemarrer && !VersionPosee(m)) throw new InvalidOperationException(m.Mode == ModeInstall.Fenetre
-                                ? "Si la fenêtre AMD est encore ouverte, termine-la, puis relance l'analyse." : "L'installateur s'est terminé, mais la version n'a pas changé. Redémarre puis relance l'analyse.");
+                                ? L.T("Si la fenêtre AMD est encore ouverte, termine-la, puis relance l'analyse.", "If the AMD window is still open, finish it, then scan again.") : L.T("L'installateur s'est terminé, mais la version n'a pas changé. Redémarre puis relance l'analyse.", "The installer finished, but the version didn't change. Restart, then scan again."));
                         }
                         res.Ok = true;
                         if (avant != null) { var garde = avant; avant = null; try { Retour.Garder(garde); } catch (Exception) { } }
@@ -586,7 +586,7 @@ namespace MesPilotes
                     }
                     catch (Exception e) { res.Erreur = Message(e); if (avant != null) Retour.Effacer(avant); }
                     var cible = m.Appareils.FirstOrDefault();
-                    Historique.Noter(new Evenement { Nom = cible == null ? m.Titre : cible.Nom, Source = m.Source, Avant = cible == null ? m.Avant : cible.Version, Apres = m.Version, Ok = res.Ok, Resultat = res.Ok ? (res.ARedemarrer ? "installé, redémarrage demandé" : "installé") : "échec : " + res.Erreur });
+                    Historique.Noter(new Evenement { Nom = cible == null ? m.Titre : cible.Nom, Source = m.Source, Avant = cible == null ? m.Avant : cible.Version, Apres = m.Version, Ok = res.Ok, Resultat = res.Ok ? (res.ARedemarrer ? L.T("installé, redémarrage demandé", "installed, restart requested") : L.T("installé", "installed")) : L.T("échec : ", "failed: ") + res.Erreur });
                 }
             }
             finally { if (dossier != null) try { Directory.Delete(dossier, true); } catch (Exception) { } }
@@ -599,17 +599,17 @@ namespace MesPilotes
             if (!(bool)u.EulaAccepted) u.AcceptEula();
             dynamic lot = Creer("Microsoft.Update.UpdateColl");
             lot.Add(u);
-            dire("Téléchargement", 0);
+            dire(L.T("Téléchargement", "Downloading"), 0);
             dynamic tele = session.CreateUpdateDownloader();
             tele.Updates = lot;
             dynamic rt = tele.Download();
-            if ((int)rt.ResultCode != 2) throw new InvalidOperationException("Téléchargement impossible " + Hex((int)rt.GetUpdateResult(0).HResult));
-            dire("Installation", 0.5);
+            if ((int)rt.ResultCode != 2) throw new InvalidOperationException(L.T("Téléchargement impossible ", "Download failed ") + Hex((int)rt.GetUpdateResult(0).HResult));
+            dire(L.T("Installation", "Installing"), 0.5);
             dynamic inst = session.CreateUpdateInstaller();
             inst.Updates = lot;
             dynamic ri = inst.Install();
             dynamic detail = ri.GetUpdateResult(0);
-            if ((int)detail.ResultCode != 2 && (int)detail.ResultCode != 3) throw new InvalidOperationException("Installation refusée par Windows " + Hex((int)detail.HResult));
+            if ((int)detail.ResultCode != 2 && (int)detail.ResultCode != 3) throw new InvalidOperationException(L.T("Installation refusée par Windows ", "Installation refused by Windows ") + Hex((int)detail.HResult));
             return (bool)ri.RebootRequired;
         }
 
@@ -641,9 +641,9 @@ namespace MesPilotes
         public static string Message(Exception e)
         {
             uint h = (uint)e.HResult;
-            if (h == 0x8024402C || h == 0x80240438 || h == 0x8024401C || h == 0x80072EE7 || h == 0x80072EE2 || h == 0x80072EFD) return "Windows Update est injoignable. Vérifie la connexion Internet.";
-            if (h == 0x80070422) return "Le service Windows Update est désactivé sur ce PC.";
-            if (h == 0x80240016) return "Une autre installation est en cours. Réessaie dans quelques minutes.";
+            if (h == 0x8024402C || h == 0x80240438 || h == 0x8024401C || h == 0x80072EE7 || h == 0x80072EE2 || h == 0x80072EFD) return L.T("Windows Update est injoignable. Vérifie la connexion Internet.", "Can't reach Windows Update. Check your internet connection.");
+            if (h == 0x80070422) return L.T("Le service Windows Update est désactivé sur ce PC.", "The Windows Update service is turned off on this PC.");
+            if (h == 0x80240016) return L.T("Une autre installation est en cours. Réessaie dans quelques minutes.", "Another installation is running. Try again in a few minutes.");
             return e.Message.Trim() + " " + Hex(e.HResult);
         }
 
@@ -654,37 +654,37 @@ namespace MesPilotes
             switch (c.Etat)
             {
                 case Etat.Probleme: return c.Detail;
-                case Etat.MiseAJour: return "Mise à jour prête";
-                case Etat.AVerifier: return "Non vérifié";
-                case Etat.AJour: return "À jour (vérifié)";
-                case Etat.Rien: return "Rien à installer";
+                case Etat.MiseAJour: return L.T("Mise à jour prête", "Update ready");
+                case Etat.AVerifier: return L.T("Non vérifié", "Not checked");
+                case Etat.AJour: return L.T("À jour (vérifié)", "Up to date (checked)");
+                case Etat.Rien: return L.T("Rien à installer", "Nothing to install");
                 default: return "";
             }
         }
 
         public static string TexteDate(Composant c)
         {
-            return c.Date.HasValue && c.Date.Value.Year >= 2000 ? c.Date.Value.ToString("dd/MM/yyyy") : "";
+            return c.Date.HasValue && c.Date.Value.Year >= 2000 ? L.Jour(c.Date.Value) : "";
         }
 
         public static string Rapport(Analyse a)
         {
             var s = new StringBuilder();
-            s.AppendLine("My Drivers " + Veille.Version + ", rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            s.AppendLine("My Drivers " + Veille.Version + L.T(", rapport du ", ", report from ") + L.Heure(DateTime.Now));
             s.AppendLine(a.Ordinateur); s.AppendLine(a.Windows); s.AppendLine();
             foreach (var c in a.Composants)
-                s.AppendLine(string.Join(" | ", new[] { c.Categorie, Aide.Nom(c), c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));
-            if (a.Sante.Count > 0) { s.AppendLine(); s.AppendLine("Santé du PC :"); foreach (var c in a.Sante) s.AppendLine((c.Niveau == Niveau.Bon ? "- " : c.Niveau == Niveau.Inconnu ? "? " : "! ") + c.Titre + ". " + c.Texte); }
+                s.AppendLine(string.Join(" | ", new[] { L.Nom(c.Categorie), Aide.Nom(c), c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));
+            if (a.Sante.Count > 0) { s.AppendLine(); s.AppendLine(L.T("Santé du PC :", "PC health:")); foreach (var c in a.Sante) s.AppendLine((c.Niveau == Niveau.Bon ? "- " : c.Niveau == Niveau.Inconnu ? "? " : "! ") + c.Titre + ". " + c.Texte); }
             var pilotes = a.Mises.Where(m => m.Mode != ModeInstall.Logiciel).ToList();
-            s.AppendLine(); s.AppendLine("Pilotes à installer : " + pilotes.Count);
-            foreach (var m in pilotes) s.AppendLine("- " + m.Titre + " [" + m.Source + "]" + (m.Recent ? ", tout juste sorti" : ""));
+            s.AppendLine(); s.AppendLine(L.T("Pilotes à installer : ", "Drivers to install: ") + pilotes.Count);
+            foreach (var m in pilotes) s.AppendLine("- " + m.Titre + " [" + L.Nom(m.Source) + "]" + (m.Recent ? L.T(", tout juste sorti", ", just released") : ""));
             // La liste des logiciels en dit long sur quelqu'un : seulement leur nombre.
-            s.AppendLine("Logiciels à mettre à jour : " + (a.Mises.Count - pilotes.Count));
+            s.AppendLine(L.T("Logiciels à mettre à jour : ", "Apps to update: ") + (a.Mises.Count - pilotes.Count));
             foreach (var t in a.Avertissements) s.AppendLine("! " + t);
             if (a.ErreurWindowsUpdate != "") s.AppendLine("Windows Update : " + a.ErreurWindowsUpdate);
             var j = Retour.Lire();
-            if (j.Count > 0) { s.AppendLine(); s.AppendLine("Anciens pilotes gardés :"); foreach (var v in j) s.AppendLine("- " + v.Nom + " : " + v.Avant + " vers " + v.Apres + ", " + v.Date + (v.Remis ? ", remis" : "")); }
-            s.AppendLine(); s.AppendLine("Outils du fabricant :");
+            if (j.Count > 0) { s.AppendLine(); s.AppendLine(L.T("Anciens pilotes gardés :", "Older drivers kept:")); foreach (var v in j) s.AppendLine("- " + v.Nom + L.T(" : ", ": ") + v.Avant + L.T(" vers ", " to ") + v.Apres + ", " + v.Date + (v.Remis ? L.T(", remis", ", restored") : "")); }
+            s.AppendLine(); s.AppendLine(L.T("Outils du fabricant :", "Manufacturer tools:"));
             foreach (var o in a.Outils) s.AppendLine("- " + o.Titre);
             return s.ToString();
         }

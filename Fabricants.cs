@@ -23,7 +23,7 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.2";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.4";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };
@@ -41,7 +41,7 @@ namespace MesPilotes
 
         static HttpWebResponse Repondre(string url, string[] domaines, string corps, string referer)
         {
-            if (!HoteOfficiel(url, domaines)) throw new InvalidOperationException("Adresse non officielle refusée : " + url);
+            if (!HoteOfficiel(url, domaines)) throw new InvalidOperationException(L.T("Adresse non officielle refusée : ", "Unofficial address refused: ") + url);
             var q = (HttpWebRequest)WebRequest.Create(url);
             q.UserAgent = Agent; q.Timeout = 30000; q.ReadWriteTimeout = 60000;
             q.Headers["Accept-Language"] = "en-US,en;q=0.8";
@@ -57,7 +57,7 @@ namespace MesPilotes
             if (!HoteOfficiel(r.ResponseUri.AbsoluteUri, domaines))
             {
                 string ou = r.ResponseUri.Host; r.Close();
-                throw new InvalidOperationException("Redirection vers un site non officiel refusée : " + ou);
+                throw new InvalidOperationException(L.T("Redirection vers un site non officiel refusée : ", "Redirect to an unofficial site refused: ") + ou);
             }
             return r;
         }
@@ -87,7 +87,7 @@ namespace MesPilotes
                     f.Write(t, 0, n); recu += n;
                     if (recu - dernier > 2000000) { dernier = recu; avance(recu, total); }
                 }
-                if (total > 0 && recu != total) throw new IOException("Téléchargement interrompu.");
+                if (total > 0 && recu != total) throw new IOException(L.T("Téléchargement interrompu.", "Download interrupted."));
             }
         }
     }
@@ -143,10 +143,10 @@ namespace MesPilotes
 
         public static void Exiger(string chemin, string editeur)
         {
-            if (!Valide(chemin)) throw new InvalidOperationException("Signature numérique invalide : le fichier n'a pas été lancé.");
+            if (!Valide(chemin)) throw new InvalidOperationException(L.T("Signature numérique invalide : le fichier n'a pas été lancé.", "Invalid digital signature: the file was not run."));
             string o;
             using (var c = X509Certificate.CreateFromSignedFile(chemin)) o = Organisation(c.Subject);
-            if (!EditeurAccepte(o, editeur)) throw new InvalidOperationException("Signé par « " + o + " » au lieu de « " + editeur + " » : le fichier n'a pas été lancé.");
+            if (!EditeurAccepte(o, editeur)) throw new InvalidOperationException(L.T("Signé par « ", "Signed by “") + o + L.T(" » au lieu de « ", "” instead of “") + editeur + L.T(" » : le fichier n'a pas été lancé.", "”: the file was not run."));
         }
     }
 
@@ -205,7 +205,7 @@ namespace MesPilotes
         /// <summary>Interroge chaque fabricant présent dans le PC. Une source en panne n'empêche pas les autres.</summary>
         public static void Chercher(Analyse a, Action<string> dire)
         {
-            if (!a.X64) { a.Avertissements.Add("Recherche chez les fabricants impossible sur ce type de Windows (il faut un Windows 64 bits classique)"); return; }
+            if (!a.X64) { a.Avertissements.Add(L.T("Recherche chez les fabricants impossible sur ce type de Windows (il faut un Windows 64 bits classique)", "Manufacturer search isn't available on this kind of Windows (a standard 64-bit Windows is needed)")); return; }
             var pil = a.Pilotes;
             var nv = pil.FirstOrDefault(p => p.Classe.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase) && p.Ids.Any(i => i.StartsWith(@"PCI\VEN_10DE", StringComparison.OrdinalIgnoreCase)));
             if (nv != null) Essayer(a, dire, "NVIDIA", () => ChercherNvidia(a, nv));
@@ -224,11 +224,12 @@ namespace MesPilotes
             return DateTime.TryParseExact(s, new[] { "ddd MMM dd, yyyy", "yyyy-MM-dd", "yyyy/MM/dd", "yyyy/M/d", "yyMMdd" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
         }
 
-        static void Essayer(Analyse a, Action<string> dire, string nom, Action travail)
+        static void Essayer(Analyse a, Action<string> dire, string repere, Action travail)
         {
-            dire("Recherche des derniers pilotes : " + nom + "…");
+            string nom = L.Nom(repere);
+            dire(L.T("Recherche des derniers pilotes : ", "Looking for the latest drivers: ") + nom + "…");
             try { travail(); }
-            catch (Exception e) { a.Avertissements.Add(nom + " n'a pas répondu correctement (" + e.Message.Trim() + ")"); }
+            catch (Exception e) { a.Avertissements.Add(nom + L.T(" n'a pas répondu correctement (", " didn't answer properly (") + e.Message.Trim() + ")"); }
         }
 
         // ---------------------------------------------------------------- NVIDIA
@@ -269,7 +270,7 @@ namespace MesPilotes
             if (!Regex.IsMatch(v, @"^\d+\.\d+$") || !url.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
             return new MajPilote
             {
-                Source = "NVIDIA", Version = v, Titre = "Carte graphique NVIDIA " + v, Url = url, Domaines = Reseau.Nvidia, Editeur = "NVIDIA",
+                Source = "NVIDIA", Version = v, Titre = L.T("Carte graphique NVIDIA ", "NVIDIA graphics card ") + v, Url = url, Domaines = Reseau.Nvidia, Editeur = "NVIDIA",
                 Sortie = Jour(Chaine(info, "ReleaseDateTime")), Mode = ModeInstall.Programme, Arguments = "-s -noreboot -noeula", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 1 }
             };
         }
@@ -277,10 +278,10 @@ namespace MesPilotes
         static void ChercherNvidia(Analyse a, Composant gpu)
         {
             string id = CarteNvidia(Reseau.Texte(NvidiaListe, Reseau.Nvidia, null), gpu.Nom);
-            if (id == null) throw new InvalidOperationException("carte « " + gpu.Nom + " » absente de sa liste");
+            if (id == null) throw new InvalidOperationException(L.T("carte « ", "card “") + gpu.Nom + L.T(" » absente de sa liste", "” is not on its list"));
             string os = a.Build >= 22000 ? "135" : "57";
             var m = LireNvidia(Reseau.Texte(string.Format(NvidiaPilote, id, os), Reseau.Nvidia, null));
-            if (m == null) throw new InvalidOperationException("aucun pilote trouvé pour cette carte");
+            if (m == null) throw new InvalidOperationException(L.T("aucun pilote trouvé pour cette carte", "no driver found for this card"));
             if (gpu.Etat != Etat.Probleme && Comparer(m.Version, gpu.Version) <= 0) { a.AJour.UnionWith(Precis(gpu.Ids)); return; }
             m.Ids = Precis(gpu.Ids); a.Mises.Add(m);
         }
@@ -295,7 +296,7 @@ namespace MesPilotes
             using (var z = new ZipArchive(new MemoryStream(Reseau.Octets(IntelListe, Reseau.Intel, null))))
             {
                 var e = z.Entries.FirstOrDefault(x => x.Name.Equals("software-configurations.json", StringComparison.OrdinalIgnoreCase));
-                if (e == null) throw new InvalidOperationException("liste illisible");
+                if (e == null) throw new InvalidOperationException(L.T("liste illisible", "unreadable list"));
                 using (var r = new StreamReader(e.Open(), Encoding.UTF8)) json = r.ReadToEnd();
             }
             a.Mises.AddRange(LireIntel(json, a));
@@ -330,7 +331,7 @@ namespace MesPilotes
                         string url = Chaine(f, "Url"), hash = Chaine(f, "Hash"); long taille; long.TryParse(Chaine(f, "Size"), out taille);
                         parPilote[p] = new MajPilote
                         {
-                            Source = "Intel", Version = v, Titre = (nom == "" ? "Pilote Intel" : nom) + " " + v, Taille = taille, Url = url, Domaines = Reseau.Intel,
+                            Source = "Intel", Version = v, Titre = (nom == "" ? L.T("Pilote Intel", "Intel driver") : nom) + " " + v, Taille = taille, Url = url, Domaines = Reseau.Intel,
                             Editeur = "Intel", Empreinte = hash, Sortie = Jour(Chaine(paquet, "DisplayReleaseDate")), Mode = ModeInstall.Programme, Arguments = ArgumentsIntel(url, Chaine(paquet, "InstallOptions")),
                             CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641, 14 }
                         };
@@ -386,7 +387,7 @@ namespace MesPilotes
             return new MajPilote
             {
                 Sortie = Jour(Regex.Match(m.Value, @"minimalsetup-(\d{6})", RegexOptions.IgnoreCase).Groups[1].Value),
-                Source = "AMD", Version = m.Groups[1].Value, Titre = "AMD Adrenalin " + m.Groups[1].Value + " (une fenêtre AMD s'ouvrira)", Url = m.Value, Referer = AmdPage,
+                Source = "AMD", Version = m.Groups[1].Value, Titre = "AMD Adrenalin " + m.Groups[1].Value + L.T(" (une fenêtre AMD s'ouvrira)", " (an AMD window will open)"), Url = m.Value, Referer = AmdPage,
                 Domaines = Reseau.Amd, Editeur = "Advanced Micro Devices", Mode = ModeInstall.Fenetre, Arguments = "", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
             };
         }
@@ -394,7 +395,7 @@ namespace MesPilotes
         static void ChercherAmd(Analyse a, Composant gpu)
         {
             var m = LireAmd(Reseau.Texte(AmdPage, Reseau.Amd, null));
-            if (m == null) throw new InvalidOperationException("lien de téléchargement introuvable");
+            if (m == null) throw new InvalidOperationException(L.T("lien de téléchargement introuvable", "download link not found"));
             if (gpu.Etat != Etat.Probleme && a.VersionAmd != "" && Comparer(m.Version, a.VersionAmd) <= 0) { a.AJour.UnionWith(Precis(gpu.Ids)); return; }
             m.Ids = Precis(gpu.Ids); a.Mises.Add(m);
         }
@@ -473,7 +474,7 @@ namespace MesPilotes
             int n = 0;
             foreach (var p in aVoir)
             {
-                dire("Catalogue Microsoft (" + (++n) + "/" + aVoir.Count + ") : " + p.Nom + "…");
+                dire(L.T("Catalogue Microsoft (", "Microsoft catalog (") + (++n) + "/" + aVoir.Count + ") : " + p.Nom + "…");
                 var l = Choisir(LireCatalogue(Reseau.Texte(Catalogue + "Search.aspx?q=" + Uri.EscapeDataString(IdCatalogue(p)), Reseau.Microsoft, null)), p, a);
                 if (l == null) { if (IdChipsetIntel(p) != null) a.AJour.UnionWith(Precis(p.Ids)); continue; }
                 var deja = a.Mises.FirstOrDefault(m => m.UpdateId.Equals(l.Id, StringComparison.OrdinalIgnoreCase));
@@ -495,7 +496,7 @@ namespace MesPilotes
         public static void LireLien(string html, MajPilote m)
         {
             var u = Regex.Matches(html, @"\.files\[\d+\]\.url\s*=\s*'([^']+\.cab)'", RegexOptions.IgnoreCase).Cast<Match>().FirstOrDefault();
-            if (u == null) throw new InvalidOperationException("Lien introuvable dans le catalogue Microsoft.");
+            if (u == null) throw new InvalidOperationException(L.T("Lien introuvable dans le catalogue Microsoft.", "Link not found in the Microsoft catalog."));
             m.Url = Regex.Replace(u.Groups[1].Value, "^http://", "https://", RegexOptions.IgnoreCase);
             string prefixe = Regex.Escape(Regex.Match(u.Value, @"^\.files\[\d+\]").Value);
             var h = Regex.Match(html, prefixe + @"\.sha256\s*=\s*'([^']+)'", RegexOptions.IgnoreCase);
@@ -556,7 +557,7 @@ namespace MesPilotes
         {
             using (var p = Process.Start(new ProcessStartInfo(programme, arguments) { UseShellExecute = false, CreateNoWindow = !visible, WorkingDirectory = Path.GetDirectoryName(programme) }))
             {
-                if (!p.WaitForExit(minutes * 60000)) throw new TimeoutException("L'installation dure depuis plus de " + minutes + " minutes. Elle continue peut-être en arrière-plan.");
+                if (!p.WaitForExit(minutes * 60000)) throw new TimeoutException(L.T("L'installation dure depuis plus de ", "The installation has been running for over ") + minutes + L.T(" minutes. Elle continue peut-être en arrière-plan.", " minutes. It may still be running in the background."));
                 return p.ExitCode;
             }
         }
@@ -572,31 +573,31 @@ namespace MesPilotes
             try
             {
                 string f = Path.Combine(sous, m.Mode == ModeInstall.Cab ? "pilote.cab" : m.Mode == ModeInstall.Zip ? "pilote.zip" : NomFichier(m.Url));
-                dire("Téléchargement", 0);
-                Reseau.Fichier(m.Url, m.Domaines, m.Referer, f, (r, t) => dire("Téléchargement (" + Moteur.Octets(r) + (t > 0 ? " sur " + Moteur.Octets(t) : "") + ")", t > 0 ? 0.6 * r / t : 0.3));
-                dire("Vérification", 0.6);
-                if (m.Empreinte != "" && !EmpreinteOk(f, m.Empreinte)) throw new InvalidOperationException("Le fichier téléchargé est abîmé ou modifié : il n'a pas été lancé.");
+                dire(L.T("Téléchargement", "Downloading"), 0);
+                Reseau.Fichier(m.Url, m.Domaines, m.Referer, f, (r, t) => dire(L.T("Téléchargement (", "Downloading (") + Moteur.Octets(r) + (t > 0 ? L.T(" sur ", " of ") + Moteur.Octets(t) : "") + ")", t > 0 ? 0.6 * r / t : 0.3));
+                dire(L.T("Vérification", "Checking"), 0.6);
+                if (m.Empreinte != "" && !EmpreinteOk(f, m.Empreinte)) throw new InvalidOperationException(L.T("Le fichier téléchargé est abîmé ou modifié : il n'a pas été lancé.", "The downloaded file is damaged or modified: it was not run."));
 
                 int code;
                 if (m.Mode == ModeInstall.Cab || m.Mode == ModeInstall.Zip)
                 {
                     string x = Path.Combine(sous, "x"); Directory.CreateDirectory(x);
-                    dire("Installation", 0.7);
+                    dire(L.T("Installation", "Installing"), 0.7);
                     if (m.Mode == ModeInstall.Zip) Deballer(f, x);
-                    else if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException("Archive illisible.");
+                    else if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException(L.T("Archive illisible.", "Unreadable archive."));
                     // pnputil refuse les pilotes non signés et garde l'ancien s'il convient mieux.
                     code = Lancer(Systeme("pnputil.exe"), "/add-driver \"" + Path.Combine(x, "*.inf") + "\" /subdirs /install", false, 20);
                     if (code == 259 && m.Mode == ModeInstall.Zip) return false;   // plusieurs pilotes dans l'archive : c'est la version relue qui compte
-                    if (code == 259) throw new InvalidOperationException("Windows a gardé le pilote actuel, qui convient mieux.");
+                    if (code == 259) throw new InvalidOperationException(L.T("Windows a gardé le pilote actuel, qui convient mieux.", "Windows kept the current driver, which fits better."));
                 }
                 else
                 {
                     Signature.Exiger(f, m.Editeur);
-                    dire(m.Mode == ModeInstall.Fenetre ? "Suis la fenêtre du fabricant" : "Installation (l'écran peut clignoter)", 0.7);
+                    dire(m.Mode == ModeInstall.Fenetre ? L.T("Suis la fenêtre du fabricant", "Follow the manufacturer's window") : L.T("Installation (l'écran peut clignoter)", "Installing (the screen may flicker)"), 0.7);
                     code = Lancer(f, m.Arguments, m.Mode == ModeInstall.Fenetre, m.Mode == ModeInstall.Fenetre ? 120 : 45);
                 }
                 if (m.CodesRedemarrage.Contains(code)) return true;
-                if (!m.CodesOk.Contains(code)) throw new InvalidOperationException("L'installateur a renvoyé l'erreur " + code + ".");
+                if (!m.CodesOk.Contains(code)) throw new InvalidOperationException(L.T("L'installateur a renvoyé l'erreur ", "The installer returned error ") + code + ".");
                 return false;
             }
             finally { try { Directory.Delete(sous, true); } catch (Exception) { } }
@@ -611,12 +612,12 @@ namespace MesPilotes
                 {
                     if (e.Name == "") continue;
                     string c = Path.GetFullPath(Path.Combine(racine, e.FullName));
-                    if (!c.StartsWith(racine, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Archive piégée : rien n'a été installé.");
+                    if (!c.StartsWith(racine, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(L.T("Archive piégée : rien n'a été installé.", "Unsafe archive: nothing was installed."));
                     Directory.CreateDirectory(Path.GetDirectoryName(c));
                     using (var s = e.Open()) using (var t = new FileStream(c, FileMode.Create)) s.CopyTo(t);
                     inf |= c.EndsWith(".inf", StringComparison.OrdinalIgnoreCase);
                 }
-            if (!inf) throw new InvalidOperationException("Aucun pilote dans l'archive.");
+            if (!inf) throw new InvalidOperationException(L.T("Aucun pilote dans l'archive.", "No driver in the archive."));
         }
 
         public static string NomFichier(string url)

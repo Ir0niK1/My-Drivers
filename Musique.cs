@@ -2,14 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.Win32;
 
 namespace MesPilotes
 {
     /// <summary>Joue en boucle un fichier audio choisi sur le PC. Aucun morceau n'est fourni avec l'application.</summary>
     public class Musique
     {
-        const string Cle = @"Software\My Drivers";
         public const string PageNightcall = "https://kavinsky.bandcamp.com/track/nightcall";
         dynamic lecteur;
 
@@ -44,11 +42,11 @@ namespace MesPilotes
 
         static string Lire(string nom)
         {
-            try { using (var k = Registry.CurrentUser.OpenSubKey(Cle)) return k == null ? "" : Convert.ToString(k.GetValue(nom, "")); } catch (Exception) { return ""; }
+            return L.Reglage(nom);
         }
         static void Ecrire(string nom, string valeur)
         {
-            try { using (var k = Registry.CurrentUser.CreateSubKey(Cle)) k.SetValue(nom, valeur); } catch (Exception) { }
+            L.Regler(nom, valeur);
         }
 
         /// <summary>Lance le fichier choisi. Renvoie faux si Windows n'a pas de lecteur (éditions N) ou pas de fichier.</summary>

@@ -63,9 +63,9 @@ namespace MesPilotes
         /// <summary>Pourquoi il vaut mieux attendre avant la prochaine installation. Vide si tout va bien.</summary>
         public static string Raison(bool jeuxAussi)
         {
-            if (SurBatterie()) return "Le PC est passé sur batterie : j'ai arrêté là. Branche-le, puis relance.";
+            if (SurBatterie()) return L.T("Le PC est passé sur batterie : j'ai arrêté là. Branche-le, puis relance.", "The PC switched to battery, so I stopped there. Plug it in, then start again.");
             string j = jeuxAussi ? Jeu() : "";
-            return j == "" ? "" : "Un jeu s'est ouvert (" + j + ") : j'ai arrêté là. Relance quand tu as fini.";
+            return j == "" ? "" : L.T("Un jeu s'est ouvert (", "A game was opened (") + j + L.T(") : j'ai arrêté là. Relance quand tu as fini.", "), so I stopped there. Start again when you're done.");
         }
     }
 
@@ -86,7 +86,7 @@ namespace MesPilotes
         {
             try
             {
-                e.Date = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                e.Date = L.Heure(DateTime.Now);
                 var l = Lire(); l.Insert(0, e);
                 Dossiers.Preparer(); File.WriteAllText(Fichier, new JavaScriptSerializer().Serialize(l.Take(300).ToList()), new UTF8Encoding(false));
             }
@@ -95,7 +95,7 @@ namespace MesPilotes
 
         public static string Phrase(Evenement e)
         {
-            string v = e.Apres == "" ? "" : e.Avant == "" ? "version " + e.Apres : e.Avant + " vers " + e.Apres;
+            string v = e.Apres == "" ? "" : e.Avant == "" ? "version " + e.Apres : e.Avant + L.T(" vers ", " to ") + e.Apres;
             return string.Join(", ", new[] { e.Date, v, e.Resultat }.Where(x => x != ""));
         }
     }
@@ -107,23 +107,23 @@ namespace MesPilotes
         public static string Nom(Composant c)
         {
             var ids = c.Membres.Select(m => m.DeviceId).Concat(new[] { c.DeviceId });
-            if (ids.Any(i => i.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))) return "Appareil Bluetooth";
-            return ids.Any(i => i.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase)) ? "Appareil connecté" : c.Nom;
+            if (ids.Any(i => i.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))) return L.T("Appareil Bluetooth", "Bluetooth device");
+            return ids.Any(i => i.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase)) ? L.T("Appareil connecté", "Connected device") : c.Nom;
         }
 
         public static string Nettoyer(string s, string utilisateur, string machine, string profil)
         {
-            if (!string.IsNullOrEmpty(profil)) s = Regex.Replace(s, Regex.Escape(profil), "[dossier personnel]", RegexOptions.IgnoreCase);
+            if (!string.IsNullOrEmpty(profil)) s = Regex.Replace(s, Regex.Escape(profil), L.T("[dossier personnel]", "[personal folder]"), RegexOptions.IgnoreCase);
             foreach (string x in new[] { machine, utilisateur })
-                if (!string.IsNullOrEmpty(x) && x.Length > 2) s = Regex.Replace(s, @"(?<!\w)" + Regex.Escape(x) + @"(?!\w)", "[nom]", RegexOptions.IgnoreCase);
+                if (!string.IsNullOrEmpty(x) && x.Length > 2) s = Regex.Replace(s, @"(?<!\w)" + Regex.Escape(x) + @"(?!\w)", L.T("[nom]", "[name]"), RegexOptions.IgnoreCase);
             return s;
         }
 
         public static string Resume(Analyse a, string bilan, List<Evenement> histoire)
         {
             var s = new StringBuilder(Moteur.Rapport(a));
-            if (histoire.Count > 0) { s.AppendLine(); s.AppendLine("Dernières installations :"); foreach (var e in histoire.Take(15)) s.AppendLine("- " + e.Nom + " : " + Historique.Phrase(e)); }
-            if (bilan != "") { s.AppendLine(); s.AppendLine("Dernier résultat :"); s.AppendLine(bilan); }
+            if (histoire.Count > 0) { s.AppendLine(); s.AppendLine(L.T("Dernières installations :", "Latest installations:")); foreach (var e in histoire.Take(15)) s.AppendLine("- " + e.Nom + L.T(" : ", ": ") + Historique.Phrase(e)); }
+            if (bilan != "") { s.AppendLine(); s.AppendLine(L.T("Dernier résultat :", "Latest result:")); s.AppendLine(bilan); }
             return Nettoyer(s.ToString(), Environment.UserName, Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }
     }
