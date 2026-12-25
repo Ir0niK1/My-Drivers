@@ -243,6 +243,11 @@ static class Tests
         var bilan = new List<ResultatMaj>();
         Moteur.Installer(new List<MajPilote> { pose }, bilan, (t, p) => { });
         var avant = Lire(id);
+        if (avant == null)
+        {
+            Fabricants.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c pnputil /enum-devices /class System /drivers | findstr /C:\"Appareil de test\" /C:\"7A06\" & powershell -c \"Get-CimInstance Win32_PnPEntity | ? Name -match 'test My' | fl *; Get-Content C:\\Windows\\INF\\setupapi.dev.log -Tail 130\"", true, 3);
+            V(false, "pose d'un vrai pilote : " + bilan[0].Erreur); return ko;
+        }
         V(bilan[0].Ok && avant != null && avant.Version == "10.1.46.3", "pose d'un vrai pilote : " + bilan[0].Erreur + (avant == null ? "" : avant.Version + " " + avant.Inf));
 
         var b = new Analyse { Build = a.Build, VersionWindows = a.VersionWindows, Pilotes = new List<Composant> { avant } }; b.Composants = Moteur.Regrouper(b.Pilotes);
