@@ -79,7 +79,9 @@ namespace MesPilotes
             return p;
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             var g = e.Graphics;
             if (Derriere != null) Derriere(g, this); else g.Clear(BackColor);

@@ -335,7 +335,7 @@ static class Tests
         using (var r = new Reserve(liste, (x, avance) => { faits++; return ""; }, x => true)) { System.Threading.Thread.Sleep(100); }
         V(faits == 0, "arrêt demandé : plus de téléchargement"); Moteur.Arreter = false;
 
-        if (System.IO.Path.DirectorySeparatorChar == '\\') Boutons();
+        if (System.IO.Path.DirectorySeparatorChar == '\\') Ecran();
 
         // Le film de la route : la boucle entière, et les trois arrêts au matin
         V(Film.Nombre == 90, "route : " + Film.Nombre + " images");
@@ -365,51 +365,32 @@ static class Tests
         }
     }
 
-    /// <summary>
-    /// Windows peut demander à un bouton de se redessiner pendant que le décor se calcule. S'il échoue une seule fois,
-    /// il reste barré d'une croix rouge jusqu'à la fermeture.
-    /// </summary>
-    static void Boutons()
+    /// <summary>Un dessin raté ne doit pas laisser un bouton barré d'une croix rouge, et la route ne doit jamais s'arrêter sur l'accueil.</summary>
+    static void Ecran()
     {
-        string bilan = "", temoin = ""; int images = 0;
+        string barre = "?", note = ""; int essais = 0; double parcouru = 0;
         var fil = new System.Threading.Thread(() =>
         {
             var tout = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var etat = typeof(System.Windows.Forms.Control).GetMethod("GetState", tout);
-            var avancer = typeof(Fenetre).GetMethod("Avancer", tout, null, new[] { typeof(double) }, null);
-            Func<Fenetre, string> barres = f => string.Join(", ", f.Controls.OfType<Bouton>().Where(b => (bool)etat.Invoke(b, new object[] { 0x400000 })).Select(b => b.AccessibleName));
-            // Un calcul qui traîne sur un autre cœur, pendant que les boutons demandent à être redessinés.
-            Action lent = () => { using (var fini = new System.Threading.ManualResetEvent(false)) { var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(60); fini.Set(); }); t.Start(); fini.WaitOne(); } };
+            Fenetre.ToujoursAnimer = true;
             using (var f = new Fenetre(true))
             {
-                f.Show(); System.Windows.Forms.Application.DoEvents();
-                var toile = (Toile)typeof(Fenetre).GetField("toile", tout).GetValue(f);
-                for (int i = 0; i < 40; i++)
-                {
-                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
-                    toile.Ecrire(100, (p, l) => lent());
-                }
-                bilan = barres(f);
-                for (; images < 100 && bilan == ""; images++)
-                {
-                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
-                    avancer.Invoke(f, new object[] { 0.03 });
-                    if (images % 5 == 0) System.Windows.Forms.Application.DoEvents();
-                    bilan = barres(f);
-                }
-                // Témoin : la même chose avec l'image verrouillée, comme dans la 2.7.
-                for (int i = 0; i < 40 && temoin == ""; i++)
-                {
-                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
-                    var d = toile.Image.LockBits(new System.Drawing.Rectangle(0, 0, 100, 100), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                    try { lent(); } finally { toile.Image.UnlockBits(d); }
-                    temoin = barres(f);
-                }
+                f.Show();
+                Action<int> attendre = ms => { var c = System.Diagnostics.Stopwatch.StartNew(); while (c.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(5); } };
+                Func<string, double> lire = nom => Convert.ToDouble(typeof(Fenetre).GetField(nom, tout).GetValue(f));
+                attendre(4000);   // l'analyse de la démo se termine
+                double avant = lire("route"); attendre(4000); parcouru = lire("route") - avant;
+                var b = f.Controls.OfType<Bouton>().First(x => x.Text == "Nightcall"); var dessous = b.Derriere;
+                b.Derriere = (g, c) => { if (essais++ == 0) throw new InvalidOperationException("essai"); dessous(g, c); };
+                b.Refresh(); attendre(1000);
+                barre = (bool)typeof(System.Windows.Forms.Control).GetMethod("GetState", tout).Invoke(b, new object[] { 0x400000 }) ? "barre" : "";
+                note = string.Join("", Peinture.Incidents);
             }
         });
-        fil.SetApartmentState(System.Threading.ApartmentState.STA); fil.Start(); fil.Join();
-        Console.WriteLine("::notice title=Boutons::nouvelle version [" + bilan + "], temoin 2.7 [" + temoin + "], " + images + " images");
-        V(bilan == "" && images > 50, "boutons redessinés pendant le calcul du décor (" + images + " images)");
+        fil.SetApartmentState(System.Threading.ApartmentState.STA); fil.Start(); fil.Join(); Fenetre.ToujoursAnimer = false;
+        Console.WriteLine("::notice title=Ecran::" + (int)parcouru + " metres en 4 s, " + essais + " dessins, bouton [" + barre + "], note [" + note + "]");
+        V(barre == "" && essais > 1 && note.Contains("essai"), "un bouton mal dessiné se redessine tout seul");
+        V(parcouru > 45, "la route défile sans fin sur l'accueil");
     }
 
     static void Zip(string f, string entree)

@@ -7,6 +7,33 @@ using System.Windows.Forms;
 
 namespace MesPilotes
 {
+    /// <summary>
+    /// Un dessin peut échouer un instant, par exemple quand Windows change le pilote de l'écran. Windows Forms barre alors l'élément d'une croix rouge
+    /// jusqu'à la fermeture. Ici l'élément est redessiné peu après, et l'erreur exacte est notée pour le résumé d'« Aide ».
+    /// </summary>
+    static class Peinture
+    {
+        static readonly System.Collections.Generic.List<string> incidents = new System.Collections.Generic.List<string>();
+        static readonly System.Collections.Generic.HashSet<Control> enAttente = new System.Collections.Generic.HashSet<Control>();
+
+        public static string[] Incidents { get { return incidents.ToArray(); } }
+
+        public static void Proteger(Control c, Action dessin)
+        {
+            try { dessin(); }
+            catch (Exception e)
+            {
+                var ou = new System.Diagnostics.StackTrace(e).GetFrames();
+                string quoi = c.GetType().Name + ", " + e.GetType().Name + ", " + e.Message + " (" + string.Join(" < ", (ou ?? new System.Diagnostics.StackFrame[0]).Take(4).Select(x => x.GetMethod().Name)) + ")";
+                if (incidents.Count < 20 && !incidents.Any(x => x.EndsWith(quoi))) incidents.Add(DateTime.Now.ToString("HH:mm:ss") + " " + quoi);
+                if (!enAttente.Add(c)) return;
+                var t = new Timer { Interval = 250 };
+                t.Tick += (s, a) => { t.Dispose(); enAttente.Remove(c); if (!c.IsDisposed) c.Invalidate(); };
+                t.Start();
+            }
+        }
+    }
+
     /// <summary>Un texte posé au pixel près, lissé même si Windows ne lisse pas les siens.</summary>
     class Mot : Label
     {
@@ -22,7 +49,9 @@ namespace MesPilotes
             }
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor); e.Graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
             using (var b = new SolidBrush(ForeColor)) e.Graphics.DrawString(Text, Font, b, new RectangleF(0, 0, (MaximumSize.Width > 0 ? MaximumSize.Width : Width) + 1, Height + 2), StringFormat.GenericTypographic);
@@ -42,7 +71,9 @@ namespace MesPilotes
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor);
             if (Filet) using (var s = new Pen(Color.FromArgb(31, 46, 52))) g.DrawLine(s, 0, Height - 1, Width, Height - 1);
@@ -74,7 +105,9 @@ namespace MesPilotes
         float LargeurTexte { get { return Width - XTexte - 34 * ech; } }
         float Titre(Graphics g) { return g.MeasureString(c.Titre, Polices.F("Barlow SemiBold", 18 * ech), (int)LargeurTexte, StringFormat.GenericTypographic).Height; }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             base.OnPaint(e);
             var g = e.Graphics; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -119,7 +152,9 @@ namespace MesPilotes
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float l = 42 * ech, h = 21 * ech, x = Width - l - ech, y = (Height - h) / 2, d = 13 * ech; int o = Enabled ? 255 : 90;
@@ -171,7 +206,7 @@ namespace MesPilotes
                 if (Math.Abs(but - position) < 0.6f) { position = but; glisse.Stop(); }
                 Poser();
             };
-            barre.Paint += (s, e) => Peindre(e.Graphics);
+            barre.Paint += (s, e) => Peinture.Proteger(barre, () => Peindre(e.Graphics));
             barre.MouseEnter += (s, e) => { survol = true; barre.Invalidate(); };
             barre.MouseLeave += (s, e) => { survol = false; barre.Invalidate(); };
             barre.MouseDown += (s, e) =>
@@ -289,7 +324,9 @@ namespace MesPilotes
             try { int rond = 2; DwmSetWindowAttribute(Handle, 33, ref rond, 4); } catch (Exception) { }
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             base.OnPaint(e);
             using (var s = new Pen(Color.FromArgb(52, 66, 71))) e.Graphics.DrawRectangle(s, 0, 0, Width - 1, Height - 1);

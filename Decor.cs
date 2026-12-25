@@ -333,8 +333,7 @@ namespace MesPilotes
         }
 
         /// <summary>
-        /// Donne l'adresse des points à celui qui dessine. L'image n'est jamais verrouillée : pendant que le décor se calcule sur plusieurs cœurs,
-        /// Windows peut redessiner un bouton, qui lit cette image. Verrouillée, elle ferait échouer ce dessin et le bouton resterait barré d'une croix.
+        /// Donne l'adresse des points à celui qui dessine, sans verrouiller l'image : un bouton peut la lire à tout moment.
         /// </summary>
         public void Ecrire(int lignes, Action<IntPtr, int> dessin)
         {

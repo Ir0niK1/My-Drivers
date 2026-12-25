@@ -62,7 +62,9 @@ namespace MesPilotes
             Height = (int)(55 * ech); BackColor = Decor.Bord; ForeColor = Decor.Ivoire; Margin = new Padding(0);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => Tracer(e)); }
+
+        void Tracer(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias;
@@ -457,7 +459,7 @@ namespace MesPilotes
         float HauteurTexte { get { using (var g = CreateGraphics()) return g.MeasureString(texte, F("Barlow", 18), P(LargeTexte), StringFormat.GenericTypographic).Height; } }
         bool TexteTropLong() { return HauteurTexte > P(HautTexte); }
 
-        protected override void OnPaint(PaintEventArgs e) { toile.Montrer(e.Graphics, e.ClipRectangle); }
+        protected override void OnPaint(PaintEventArgs e) { Peinture.Proteger(this, () => toile.Montrer(e.Graphics, e.ClipRectangle)); }
         protected override void OnPaintBackground(PaintEventArgs e) { }
 
         void Placer()
