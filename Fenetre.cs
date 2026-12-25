@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Updates the drivers and apps of a Windows PC")]
-[assembly: AssemblyVersion("2.7.0.0")]
-[assembly: AssemblyFileVersion("2.7.0.0")]
+[assembly: AssemblyVersion("2.7.1.0")]
+[assembly: AssemblyFileVersion("2.7.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -752,7 +752,7 @@ namespace MesPilotes
             foreach (var b in bilan.Where(b => !b.Ok)) s.Add(L.T("Échec : ", "Failed: ") + b.Titre + ". " + b.Erreur);
             dernierBilan = string.Join("\r\n", s);
             if (redemarrer) s.Insert(1, L.T("Enregistre ton travail, puis redémarre. Rouvre ensuite My Drivers : je vérifierai que tout répond.", "Save your work, then restart. Open My Drivers again afterwards: I'll check that everything responds."));
-            Libre(ok == liste.Count ? 1 : ok > 0 ? 0.25f : 0);
+            Libre(ok == liste.Count ? 1 : 0);
             colonnes = Colonnes(liste, liste.Count, bilan);
             string titre = ok == liste.Count ? L.T("C'est bon,\ntu peux y aller", "All set,\noff you go") : ok > 0 ? L.T("Presque\narrivé", "Almost\nthere") : reste == liste.Count ? L.T("On n'est\npas parti", "We didn't\nset off") : L.T("Ça n'a pas\nmarché", "That didn't\nwork");
             if (redemarrer) Montrer(titre, string.Join("\n", s), L.T("Redémarrer", "Restart"), Redemarrer, null, null);
