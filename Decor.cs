@@ -177,18 +177,40 @@ namespace MesPilotes
         }
 
         /// <summary>Fait vivre la pluie. Elle s'arrête quand le jour se lève.</summary>
-        public void Avancer(float dt, float vitesse, float jour) { pluie.Avancer(dt, vitesse, 1 - Doux(jour * 1.6f)); }
+        public void Avancer(float dt, float vitesse, float jour, double route) { pluie.Avancer(dt, vitesse, (1 - Doux(jour * 1.6f)) * Averse(route)); }
 
-        /// <summary>Lumière d'un lampadaire qui passe au-dessus de la voiture, de 0 à 1. Il y en a un tous les 30 mètres.</summary>
-        static float Passage(double route, out float ou) { double t = route / 30; ou = (float)(t - Math.Floor(t)); return (float)Math.Pow(0.5 + 0.5 * Math.Cos((ou - 0.55) * 2 * Math.PI), 2); }
+        /// <summary>Force de la pluie : rien dans le tunnel, plus fort sur le pont, plus fine dans le quartier calme.</summary>
+        public static float Averse(double route)
+        {
+            double r = route - Math.Floor(route / Film.Longueur) * Film.Longueur;
+            if (r > Film.Tunnel && r < Film.Pont) return 0;
+            return r >= Film.Pont && r < 570 ? 1 : r >= 570 ? 0.55f : 0.8f;
+        }
+
+        /// <summary>
+        /// Lumière du lampadaire qui passe au-dessus de la voiture, de 0 à 1. ou : où en est son reflet, de 0 (à droite) à 1 (à gauche).
+        /// Mêmes places que dans la scène : tous les 30 m en ville, tous les 60 m sur le pont, plus rares ensuite. Dans le tunnel, les tubes donnent une lueur froide et régulière.
+        /// </summary>
+        public static float Passage(double route, out float ou, out bool froid)
+        {
+            double r = route - Math.Floor(route / Film.Longueur) * Film.Longueur; ou = 0; froid = r > Film.Tunnel - 8 && r < Film.Pont - 8;
+            if (froid) { ou = (float)((r - Film.Tunnel + 30) / 30 % 1); return 0.55f * Doux((float)(r - Film.Tunnel + 8) / 13) * Doux((float)(Film.Pont - 8 - r) / 13); }
+            foreach (int y in Lampes)
+            {
+                double t = (r - y + 26.5) / 30; if (t < 0) t += Film.Longueur / 30.0;   // la lampe sort du haut du pare-brise une dizaine de mètres avant qu'on la croise
+                if (t >= 0 && t < 1) { ou = (float)t; return (float)Math.Pow(0.5 + 0.5 * Math.Cos((ou - 0.55) * 2 * Math.PI), 2); }
+            }
+            return 0;
+        }
+        static readonly int[] Lampes = { 8, 38, 68, 98, 128, 158, 188, 383, 443, 503, 563, 578, 623, 668 };
 
         /// <summary>Compose l'image dans la toile. tout : la fenêtre entière ; sinon seulement ce qui bouge.</summary>
         public void Dessiner(Toile toile, Moment m, bool tout)
         {
-            float sol = Sol(m.Monte), galbe = Galbe * ech, ou, lampe = Passage(m.Route, out ou) * (1 - m.Jour);
+            float sol = Sol(m.Monte), galbe = Galbe * ech, ou; bool froid; float lampe = Passage(m.Route, out ou, out froid) * (1 - m.Jour);
             for (int x = 0; x < large; x++) { float t = (x + 0.5f) / large; courbe[x] = sol + galbe * (1 - 4 * t * (1 - t)); }
             int lignes = Math.Min(vh, (int)Math.Ceiling((sol + galbe + 1) / pas) + 1);
-            Paysage(film.Vue(m.Route, m.Vitesse < 0.7f, m.Jour, m.Attendre), lignes, Montee(m.Monte), ou, lampe, m.Jour);
+            Paysage(film.Vue(m.Route, m.Vitesse < 0.7f, m.Jour, m.Attendre), lignes, Montee(m.Monte), ou, lampe, froid, m.Jour);
             Reduire(lignes);
             pluie.Dessiner(vue, petite, pl, (lignes + 3) / 4, lignes);
 
@@ -201,7 +223,7 @@ namespace MesPilotes
                     var ligne = new int[large];
                     for (int y = bas * b / bandes; y < bas * (b + 1) / bandes; y++)
                     {
-                        Fenetre(y, ligne, m, sol, lampe);
+                        Fenetre(y, ligne, m, sol, lampe, froid);
                         Marshal.Copy(ligne, 0, new IntPtr(debut.ToInt64() + (long)y * pasLigne), large);
                     }
                 });
@@ -212,15 +234,15 @@ namespace MesPilotes
         float Montee(float monte) { return (0.64f * Film.H * zoom - coupe - 121 * ech / pas) * monte; }
 
         /// <summary>La route, agrandie à la taille de la fenêtre, assombrie là où il y a du texte, avec le reflet des lampadaires sur le verre.</summary>
-        void Paysage(int[] film, int lignes, float monte, float ou, float lampe, float jour)
+        void Paysage(int[] film, int lignes, float monte, float ou, float lampe, bool froid, float jour)
         {
             for (int x = 0; x < vl; x++) ombre[x] = ombreX[x] + (int)((228 - ombreX[x]) * 0.6f * jour);   // au matin, il fait plus clair partout
             // Le reflet : une bande oblique, à peine visible, qui traverse le pare-brise avec chaque lampadaire.
             float centre = (1.25f - 1.5f * ou) * vl, largeur = 0.10f * vl;
             for (int i = 0; i < reflet.Length; i++)
             {
-                float t = (i - centre) / largeur, t2 = (i - centre - 0.17f * vl) / (largeur * 0.3f), f = (float)(Math.Exp(-t * t) + 0.6 * Math.Exp(-t2 * t2)) * (0.25f + 0.75f * lampe) * 15;
-                reflet[i] = (int)f << 16 | (int)(f * 0.62f) << 8 | (int)(f * 0.4f);
+                float t = (i - centre) / largeur, t2 = (i - centre - 0.17f * vl) / (largeur * 0.3f), f = (float)(Math.Exp(-t * t) + 0.6 * Math.Exp(-t2 * t2)) * lampe * 15;
+                reflet[i] = froid ? (int)(f * 0.45f) << 16 | (int)f << 8 | (int)(f * 0.82f) : (int)f << 16 | (int)(f * 0.62f) << 8 | (int)(f * 0.4f);
             }
             int bandes = Math.Max(1, Math.Min(16, lignes / 16));
             Parallel.For(0, bandes, b =>
@@ -258,7 +280,7 @@ namespace MesPilotes
         }
 
         /// <summary>Une ligne de la fenêtre : la scène au-dessus de la courbe, le tableau de bord dessous, puis les textes et la page.</summary>
-        void Fenetre(int y, int[] ligne, Moment m, float sol, float lampe)
+        void Fenetre(int y, int[] ligne, Moment m, float sol, float lampe, bool froid)
         {
             float bord = 21 * ech;
             if (y < sol + (Galbe + 1) * ech)
@@ -287,7 +309,7 @@ namespace MesPilotes
                     float ligneVive = Math.Max(0, Math.Min(1, trait + 0.5f - d)), lueur = (1 - d / bord) * (1 - d / bord);
                     bool rose = x < fait;
                     float f = ligneVive * (rose ? 1 : 0.42f + 0.3f * lampe) + lueur * (rose ? 0.16f : 0.05f + 0.10f * lampe);
-                    int r = Math.Min(255, (int)(8 + f * (rose ? 247 : 200))), v = Math.Min(255, (int)(15 + f * (rose ? 96 : 118))), b = Math.Min(255, (int)(19 + f * (rose ? 155 : 58)));
+                    int r = Math.Min(255, (int)(8 + f * (rose ? 247 : froid ? 96 : 200))), v = Math.Min(255, (int)(15 + f * (rose ? 96 : froid ? 176 : 118))), b = Math.Min(255, (int)(19 + f * (rose ? 155 : froid ? 150 : 58)));
                     int c = unchecked((int)0xFF000000) | r << 16 | v << 8 | b;
                     ligne[x] = d < 0.5f ? Film.Entre(ligne[x], c, (int)((d + 0.5f) * 256)) : c;
                 }

@@ -113,8 +113,8 @@ namespace MesPilotes
         string titre = "", texte = "", pied = "";
         List<Colonne> colonnes = new List<Colonne>();
         float progres = -1, jour = 0, jourVise = 0;
-        const double Allure = 32, Repos = Film.Repos;                      // en mètres (une image par mètre) ; l'arrêt se fait toujours au même endroit
-        double route = Repos, vitesse = 0, arret = -1, freinage = 1;       // vitesse : de 0 à 1
+        const double Allure = 16;                                          // mètres par seconde : on roule en ville
+        double route = Film.Arrets[0], vitesse = 0, arret = -1, freinage = 1;       // vitesse : de 0 à 1
         bool roule;
         DateTime derniere = DateTime.Now;
 
@@ -292,14 +292,14 @@ namespace MesPilotes
             {
                 arret = -1; vitesse = vitesse > 0.985 ? 1 : vitesse + (1 - vitesse) * Math.Min(1, dt * 1.6);
                 // À pleine vitesse, exactement une image de la route à chaque fois : aucune n'est répétée ni sautée.
-                route = vitesse == 1 ? Math.Round(route) + 1 : route + vitesse * Allure * dt;
+                route = vitesse == 1 ? (Math.Round(route * Film.ParMetre) + 1) / Film.ParMetre : route + vitesse * Allure * dt;
             }
             else if (vitesse > 0)
             {
-                // On freine en douceur, pour s'arrêter toujours à la même image de la route.
+                // On freine en douceur, pour s'arrêter à un endroit qui existe aussi au matin.
                 if (arret < 0)
                 {
-                    arret = Math.Ceiling((route + 13 - Repos) / Film.Ecart) * Film.Ecart + Repos;
+                    arret = Film.Arret(route + 34);
                     freinage = vitesse * vitesse * Allure / 2 / (arret - route);   // un freinage régulier, comme un vrai
                 }
                 vitesse = Math.Min(vitesse, Math.Sqrt(2 * freinage * Math.Max(0, arret - route) / Allure) + 0.004);
@@ -315,7 +315,7 @@ namespace MesPilotes
             bool bouge = montee != monteeVisee, fondu = apparition < 1;
             if (bouge) { float pas = (float)dt / 0.75f; montee = Math.Abs(monteeVisee - montee) <= pas ? monteeVisee : montee + Math.Sign(monteeVisee - montee) * pas; }
             if (fondu) apparition = Math.Min(1, apparition + (float)dt / 0.45f);
-            if (Anime) { vent += ((float)vitesse * (occupe ? 1 : 0.45f) - vent) * (float)Math.Min(1, dt * 2); decor.Avancer((float)dt, vent, jour); }
+            if (Anime) { vent += ((float)vitesse * (occupe ? 1 : 0.45f) - vent) * (float)Math.Min(1, dt * 2); decor.Avancer((float)dt, vent, jour, route); }
             if (bouge && montee == monteeVisee) FinMontee();
             Composer(!bouge && !fondu && !aRefaire);
             if (Pose && (!Anime || jour >= 1 || ActiveForm == null)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
