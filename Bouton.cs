@@ -6,20 +6,21 @@ using System.Windows.Forms;
 
 namespace MesPilotes
 {
-    public enum Icone { Aucune, Sante, Reglages, Analyse, Aide, Note, Retour }
+    public enum Icone { Aucune, Note, Retour }
 
     /// <summary>
-    /// Boutons de l'application, dessinés par-dessus le décor. Plein : l'enseigne allumée. Contour : l'action d'à côté, qui s'éclaire comme un phare.
-    /// Touche : une commande du tableau de bord, avec son voyant. Ce sont de vrais boutons pour le clavier et les lecteurs d'écran.
+    /// Boutons de l'application, dessinés par-dessus le décor : des aplats nets, sans lueur ni dégradé. Plein : l'action principale. Contour : l'action d'à côté.
+    /// Touche : une commande du tableau de bord, un mot souligné au survol. Ce sont de vrais boutons pour le clavier et les lecteurs d'écran.
     /// </summary>
     class Bouton : Button
     {
         public enum Genre { Plein, Contour, Touche, Reduire, Agrandir, Fermer }
         public readonly Genre Style;
-        public Color Teinte = Decor.Rose, Encre = Color.FromArgb(28, 5, 16);
+        static readonly Color Encre = Color.FromArgb(28, 5, 16);
         public Action<Graphics, Control> Derriere;   // peint ce qu'il y a sous le bouton
         public bool PleinEcran;                      // pour l'icône Agrandir
         Icone icone;
+        float opacite = 1;                           // pour apparaître et disparaître avec le reste de l'écran
         float ech, chaleur;                          // chaleur : de 0 (au repos) à 1 (survolé)
         bool survol, appui;
         readonly Timer lueur = new Timer { Interval = 15 };
@@ -48,22 +49,26 @@ namespace MesPilotes
         void Allumer() { if (SystemInformation.IsMenuAnimationEnabled) lueur.Start(); else { chaleur = survol ? 1 : 0; Invalidate(); } }
 
         public float Echelle { set { ech = value; Mesurer(); } }
-        public Icone Image2 { set { icone = value; Mesurer(); } }
+        
+        /// <summary>De 0 à 1. En dessous de 1, le bouton se fond dans le décor.</summary>
+        public float Opacite { set { if (opacite == value) return; opacite = value; Invalidate(); } }
 
-        /// <summary>Place gardée autour du bouton pour sa lumière, en pixels.</summary>
-        public int Marge { get { return Style == Genre.Plein ? (int)(14 * ech) : 0; } }
+        /// <summary>Grand : à côté de l'action principale, à la même hauteur qu'elle.</summary>
+        public bool Grand { set { grand = value; Mesurer(); } }
+        bool grand;
 
-        Font Police { get { return Style == Genre.Plein ? Polices.F("Barlow SemiBold", 19 * ech) : Polices.F("Barlow Medium", (Style == Genre.Contour ? 16 : 15) * ech); } }
-        float PlaceIcone { get { return icone == Icone.Aucune ? 0 : 25 * ech; } }
+        Font Police { get { return Style == Genre.Plein ? Polices.F("Barlow SemiBold", 18 * ech) : Polices.F("Barlow Medium", (grand ? 18 : 15) * ech); } }
+        float PlaceIcone { get { return icone == Icone.Aucune ? 0 : 24 * ech; } }
 
         void Mesurer()
         {
-            if (Style >= Genre.Reduire) { Size = new Size((int)(44 * ech), (int)(44 * ech)); return; }
+            if (Style >= Genre.Reduire) { Size = new Size((int)(44 * ech), (int)(34 * ech)); return; }
             using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b))
             {
                 g.TextRenderingHint = TextRenderingHint.AntiAlias;
                 float l = g.MeasureString(Text, Police, 9999, StringFormat.GenericTypographic).Width + PlaceIcone;
-                Size = Style == Genre.Plein ? new Size((int)(l + 60 * ech) + 2 * Marge, (int)(54 * ech) + 2 * Marge) : new Size((int)(l + (Style == Genre.Contour ? 36 : 26) * ech), (int)(44 * ech));
+                bool haut = Style == Genre.Plein || grand;
+                Size = new Size((int)Math.Ceiling(l + (haut ? 68 : Style == Genre.Contour ? 42 : 0) * ech), (int)Math.Round((haut ? 55 : 34) * ech));
             }
         }
 
@@ -80,63 +85,56 @@ namespace MesPilotes
             if (Derriere != null) Derriere(g, this); else g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             Color encre = Style == Genre.Plein ? Encre : ForeColor; float c = Enabled ? chaleur : 0;
-            var r = new RectangleF(Marge + ech, Marge + ech, Width - 2 * Marge - 2 * ech, Height - 2 * Marge - 2 * ech);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
             if (Style == Genre.Plein)
             {
-                // La lumière de l'enseigne : quelques contours de plus en plus larges et pâles.
-                if (Enabled) for (int i = 6; i >= 1; i--)
-                    using (var p = Gelule(RectangleF.Inflate(r, i * 2.1f * ech, i * 2.1f * ech), 99 * ech)) using (var b = new SolidBrush(Color.FromArgb((int)(7 + 9 * c), Teinte))) g.FillPath(b, p);
-                Color haut = Enabled ? Decor.Mel(Teinte, Color.White, 0.16f + 0.14f * c) : Color.FromArgb(74, 90, 95), bas = Enabled ? Decor.Mel(Teinte, Color.White, 0.1f * c) : Color.FromArgb(62, 77, 82);
-                if (appui) haut = bas;
-                using (var p = Gelule(r, 99 * ech)) using (var b = new LinearGradientBrush(RectangleF.Inflate(r, 1, 1), haut, bas, 90f)) g.FillPath(b, p);
+                Color fond = !Enabled ? Color.FromArgb(62, 77, 82) : appui ? Decor.Mel(Decor.Rose, Color.Black, 0.12f) : Decor.Mel(Decor.Rose, Color.White, 0.22f * c);
+                using (var p = Gelule(r, 3 * ech)) using (var b = new SolidBrush(Fondu(fond))) g.FillPath(b, p);
             }
             else if (Style == Genre.Contour)
-            {
-                r = RectangleF.Inflate(r, 0, -2 * ech);
-                using (var p = Gelule(r, 99 * ech))
+                using (var p = Gelule(r, 3 * ech))
                 {
-                    // Un voile sombre garde le texte lisible sur le décor ; le survol l'éclaire d'une lumière chaude.
-                    bool clair = ForeColor.GetBrightness() > 0.5f;
-                    using (var b = new SolidBrush(Decor.Mel(clair ? Color.FromArgb(110, 8, 20, 26) : Color.FromArgb(70, 255, 255, 255), clair ? Color.FromArgb(235, 255, 217, 160) : Color.FromArgb(235, 11, 32, 40), c))) g.FillPath(b, p);
-                    using (var s = new Pen(Decor.Mel(Color.FromArgb(Enabled ? 130 : 60, ForeColor), clair ? Color.FromArgb(255, 255, 217, 160) : ForeColor, c), 1.3f * ech)) g.DrawPath(s, p);
-                    encre = Decor.Mel(ForeColor, clair ? Color.FromArgb(28, 20, 10) : Color.FromArgb(255, 243, 226), c);
+                    // Un verre sombre garde le texte lisible sur le décor ; au survol, il s'éclaire à peine et son bord ressort.
+                    using (var b = new SolidBrush(Fondu(Decor.Mel(Color.FromArgb(150, 8, 15, 19), Color.FromArgb(215, 40, 52, 57), appui ? 0.5f : c)))) g.FillPath(b, p);
+                    using (var s = new Pen(Fondu(Color.FromArgb((int)((Enabled ? 62 : 30) + 130 * c), Decor.Ivoire)), Math.Max(1, ech))) g.DrawPath(s, p);
                 }
-            }
             else if (Style == Genre.Touche)
             {
-                using (var p = Gelule(RectangleF.Inflate(r, 0, -3 * ech), 9 * ech)) using (var b = new SolidBrush(Color.FromArgb((int)(8 + 22 * c), ForeColor))) g.FillPath(b, p);
-                float l = (r.Width - 24 * ech) * (0.25f + 0.75f * c);   // le voyant
-                using (var s = new Pen(Color.FromArgb((int)(70 + 185 * c), 255, 178, 102), 2 * ech) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(s, Width / 2f - l / 2, r.Bottom - 4 * ech, Width / 2f + l / 2, r.Bottom - 4 * ech);
+                encre = Decor.Mel(Color.FromArgb(159, 176, 179), Decor.Ivoire, c);
+                if (c > 0) using (var b = new SolidBrush(Fondu(Decor.Rose))) g.FillRectangle(b, 0, Height - 3 * ech, Width * c, Math.Max(1, 1.5f * ech));
             }
             else if (c > 0)
-                using (var b = new SolidBrush(Color.FromArgb((int)((Style == Genre.Fermer ? 210 : 40) * c), Style == Genre.Fermer ? Color.FromArgb(214, 60, 74) : ForeColor))) g.FillEllipse(b, RectangleF.Inflate(r, -4 * ech, -4 * ech));
+                using (var b = new SolidBrush(Fondu(Color.FromArgb((int)((Style == Genre.Fermer ? 225 : 34) * c), Style == Genre.Fermer ? Color.FromArgb(196, 43, 58) : Decor.Ivoire)))) g.FillRectangle(b, 0, 0, Width, Height);
             if (!Enabled) encre = Color.FromArgb(120, encre);
+            encre = Fondu(encre);
 
-            if (Style >= Genre.Reduire) Fenetrage(g, Style == Genre.Fermer && c > 0.5f ? Color.White : encre);
+            if (Style >= Genre.Reduire) Fenetrage(g, encre);
             else
                 using (var b = new SolidBrush(encre))
                 {
                     var t = g.MeasureString(Text, Police, 9999, StringFormat.GenericTypographic);
-                    float x = (Width - t.Width - PlaceIcone) / 2, y = (Height - t.Height) / 2 - (Style == Genre.Touche ? 1.5f * ech : 0);
+                    float x = (Width - t.Width - PlaceIcone) / 2, y = (Height - t.Height) / 2;
                     if (icone != Icone.Aucune) Dessiner(g, encre, x, y + (t.Height - 17 * ech) / 2);
                     g.DrawString(Text, Police, b, x + PlaceIcone, y, StringFormat.GenericTypographic);
                 }
             if (Focused && ShowFocusCues)
-                using (var p = Gelule(RectangleF.Inflate(r, Style == Genre.Plein ? 4 * ech : -1 * ech, Style == Genre.Plein ? 4 * ech : -1 * ech), 99 * ech)) using (var s = new Pen(Color.FromArgb(255, 217, 160), 2 * ech)) g.DrawPath(s, p);
+                using (var p = Gelule(RectangleF.Inflate(r, -3 * ech, -3 * ech), 2 * ech)) using (var s = new Pen(Style == Genre.Plein ? Encre : Color.FromArgb(255, 217, 160), 1.5f * ech)) g.DrawPath(s, p);
         }
+
+        Color Fondu(Color x) { return opacite >= 1 ? x : Color.FromArgb((int)(x.A * Math.Max(0, opacite)), x); }
 
         void Fenetrage(Graphics g, Color encre)
         {
-            float c = Width / 2f, d = 5.5f * ech;
-            using (var s = new Pen(encre, 1.6f * ech) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                if (Style == Genre.Reduire) g.DrawLine(s, c - d, c, c + d, c);
-                else if (Style == Genre.Fermer) { g.DrawLine(s, c - d, c - d, c + d, c + d); g.DrawLine(s, c + d, c - d, c - d, c + d); }
+            float c = Width / 2f, h = Height / 2f, d = 5 * ech;
+            using (var s = new Pen(encre, 1.3f * ech) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                if (Style == Genre.Reduire) g.DrawLine(s, c - d, h, c + d, h);
+                else if (Style == Genre.Fermer) { g.DrawLine(s, c - d, h - d, c + d, h + d); g.DrawLine(s, c + d, h - d, c - d, h + d); }
                 else
                     foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 })
                     {
                         // Quatre coins, tournés vers l'extérieur pour agrandir, vers l'intérieur pour réduire.
                         float loin = d * 1.05f, pres = d * 0.35f, a = PleinEcran ? pres : loin, b = PleinEcran ? loin : pres;
-                        g.DrawLines(s, new[] { new PointF(c + sx * b, c + sy * a), new PointF(c + sx * a, c + sy * a), new PointF(c + sx * a, c + sy * b) });
+                        g.DrawLines(s, new[] { new PointF(c + sx * b, h + sy * a), new PointF(c + sx * a, h + sy * a), new PointF(c + sx * a, h + sy * b) });
                     }
         }
 
@@ -144,17 +142,10 @@ namespace MesPilotes
         void Dessiner(Graphics g, Color encre, float x, float y)
         {
             var avant = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(ech, ech);
-            using (var s = new Pen(encre, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            using (var s = new Pen(encre, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             using (var b = new SolidBrush(encre))
                 switch (icone)
                 {
-                    case Icone.Sante: g.DrawLines(s, new[] { new PointF(0.5f, 9), new PointF(4, 9), new PointF(6.5f, 3), new PointF(10, 14.5f), new PointF(12.2f, 9), new PointF(16.5f, 9) }); break;
-                    case Icone.Reglages:
-                        g.DrawLine(s, 1, 5, 9, 5); g.DrawEllipse(s, 9.6f, 2.8f, 4.4f, 4.4f); g.DrawLine(s, 14.6f, 5, 16, 5);
-                        g.DrawLine(s, 1, 12, 2.6f, 12); g.DrawEllipse(s, 3, 9.8f, 4.4f, 4.4f); g.DrawLine(s, 8, 12, 16, 12); break;
-                    case Icone.Analyse: g.DrawArc(s, 2, 2, 13, 13, -30, 290); g.DrawLines(s, new[] { new PointF(14.6f, 1.2f), new PointF(14.2f, 5.4f), new PointF(10, 5) }); break;
-                    case Icone.Aide:
-                        g.DrawEllipse(s, 1, 1, 15, 15); g.DrawBezier(s, 6.1f, 6.6f, 6.4f, 3.6f, 11, 3.9f, 10.8f, 6.8f); g.DrawBezier(s, 10.8f, 6.8f, 10.6f, 8.4f, 8.5f, 8.2f, 8.5f, 10); g.FillEllipse(b, 7.5f, 11.6f, 2, 2); break;
                     case Icone.Note: g.DrawLines(s, new[] { new PointF(6, 13), new PointF(6, 3.4f), new PointF(14.4f, 1.8f), new PointF(14.4f, 11.4f) }); g.FillEllipse(b, 1.6f, 11, 5.2f, 4.2f); g.FillEllipse(b, 10, 9.4f, 5.2f, 4.2f); break;
                     case Icone.Retour: g.DrawLine(s, 2, 8.5f, 15, 8.5f); g.DrawLines(s, new[] { new PointF(7, 3.5f), new PointF(2, 8.5f), new PointF(7, 13.5f) }); break;
                 }

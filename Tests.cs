@@ -314,18 +314,30 @@ static class Tests
         using (var r = new Reserve(liste, (x, avance) => { faits++; return ""; }, x => true)) { System.Threading.Thread.Sleep(100); }
         V(faits == 0, "arrêt demandé : plus de téléchargement"); Moteur.Arreter = false;
 
+        // Le film de la route : la boucle entière, et les trois arrêts au matin
+        V(Film.Nombre == 90, "route : " + Film.Nombre + " images");
+        using (var film = new Film())
+        {
+            var nuit = film.Vue(Film.Repos, true, 0, true).ToArray(); var suite = film.Vue(Film.Repos + 1, true, 0, true).ToArray(); var tour = film.Vue(Film.Repos + 90, true, 0, true).ToArray();
+            V(nuit.SequenceEqual(tour) && !nuit.SequenceEqual(suite) && !film.Vue(Film.Repos, true, 1, true).SequenceEqual(nuit), "route : boucle et lever du jour");
+            var d = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) film.Vue(50 + i, false, 0, true);
+            Console.WriteLine("     lecture d'une image de la route : " + d.ElapsedMilliseconds / 10 + " ms");
+        }
+
         // Tous les écrans se dessinent
         var vues = new[] { new[] { 1040, 680 }, new[] { 1920, 1080 }, new[] { 3840, 2160 } };
         foreach (var v in vues)
         {
             if (v[0] > 3000 && System.IO.Path.DirectorySeparatorChar == '/') continue;   // trop grand pour la bibliothèque de dessin de Linux
             float ech = Math.Min(1.8f, Math.Min(v[0] / 1040f, v[1] / 680f));
-            using (var d = new Decor(ech, v[0], v[1])) using (var t = new Toile(v[0], v[1])) using (var g = System.Drawing.Graphics.FromImage(t.Image))
+            using (var d = new Decor(ech, v[0], v[1])) using (var t = new Toile(v[0], v[1]))
             {
-                for (int i = 0; i < 5; i++) { g.SetClip(d.Scene); d.Dessiner(g, t, 0, i * 0.03, 0); g.ResetClip(); }
-                var c = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 30; i++) { g.SetClip(d.Scene); d.Dessiner(g, t, 0, i * 0.03, 0); g.ResetClip(); }
-                Console.WriteLine("     décor " + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image"); 
-                V(!d.Scene.IsEmpty, "décor " + v[0] + " x " + v[1]);
+                var mo = new Moment { Vitesse = 1 };
+                Action<int, bool> images = (n, tout) => { for (int i = 0; i < n; i++) { mo.Route++; d.Avancer(0.03f, 1, 0); d.Dessiner(t, mo, tout); } };
+                images(5, true);
+                var c = System.Diagnostics.Stopwatch.StartNew(); images(30, false);
+                Console.WriteLine("     décor " + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image, " + Environment.ProcessorCount + " cœurs");
+                V(!d.Scene(0).IsEmpty && d.Scene(1).Height < d.Scene(0).Height && t.Image.GetPixel(v[0] / 2, v[1] - 5).ToArgb() == Decor.Bord.ToArgb(), "décor " + v[0] + " x " + v[1]);
             }
         }
     }

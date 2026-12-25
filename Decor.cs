@@ -7,6 +7,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace MesPilotes
 {
@@ -42,234 +43,243 @@ namespace MesPilotes
             if (cache.TryGetValue(cle, out f)) return f;
             foreach (var fam in boite.Families)
                 if (fam.Name == famille) try { f = new Font(fam, taille, FontStyle.Regular, GraphicsUnit.Pixel); f.GetHeight(); break; } catch (ArgumentException) { f = null; }
-            if (f == null) { f = new Font(famille, taille, FontStyle.Regular, GraphicsUnit.Pixel); if (f.Name != famille) f = null; }   // installée sur le PC ?
+            if (f == null) { f = new Font(famille, taille, FontStyle.Regular, GraphicsUnit.Pixel); if (!famille.StartsWith(f.Name)) f = null; }   // installée sur le PC ?
             if (f == null) f = new Font(famille == "Barlow SemiBold" ? "Segoe UI Semibold" : "Segoe UI", taille * 0.94f, FontStyle.Regular, GraphicsUnit.Pixel);
             return cache[cle] = f;
         }
     }
 
+    /// <summary>Une couche transparente (textes, page qui monte), posée ligne par ligne sur la scène.</summary>
+    public class Calque
+    {
+        public readonly int L, H;
+        public readonly int[] Points;
+        readonly int[] debut, fin;   // la partie remplie de chaque ligne
+
+        public Calque(Bitmap b)
+        {
+            L = b.Width; H = b.Height; Points = new int[L * H]; debut = new int[H]; fin = new int[H];
+            var d = b.LockBits(new Rectangle(0, 0, L, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            for (int y = 0; y < H; y++)
+            {
+                Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), Points, y * L, L);
+                int x0 = 0, x1 = L;
+                while (x0 < L && Points[y * L + x0] == 0) x0++;
+                while (x1 > x0 && Points[y * L + x1 - 1] == 0) x1--;
+                debut[y] = x0; fin[y] = x1;
+            }
+            b.UnlockBits(d);
+        }
+
+        /// <summary>Pose la ligne y de ce calque sur une ligne de la fenêtre. force va de 0 à 256.</summary>
+        public void Poser(int y, int[] ligne, int force)
+        {
+            if (y < 0 || y >= H || force <= 0) return;
+            for (int x = debut[y], i = y * L + x, n = Math.Min(fin[y], ligne.Length); x < n; x++, i++)
+            {
+                int c = Points[i], a = (int)((uint)c >> 24);
+                if (a == 0) continue;
+                if (force < 256) { c = (int)(((uint)(c & 0xFF00FF) * (uint)force >> 8) & 0xFF00FF) | (int)(((uint)(c & 0xFF00) * (uint)force >> 8) & 0xFF00); a = a * force >> 8; }
+                int f = ligne[x], k = 256 - a - (a >> 7);
+                ligne[x] = unchecked((int)0xFF000000) | ((c & 0xFF00FF) + (((f & 0xFF00FF) * k >> 8) & 0xFF00FF)) | ((c & 0xFF00) + (((f & 0xFF00) * k >> 8) & 0xFF00));
+            }
+        }
+    }
+
+    /// <summary>Ce qu'il faut savoir pour dessiner une image de la fenêtre.</summary>
+    public class Moment
+    {
+        public double Route;                       // mètres parcourus
+        public float Vitesse, Jour, Progres = -1;  // de 0 à 1 ; Progres -1 : pas de barre
+        public float Monte;                        // 0 : accueil, 1 : le tableau de bord est remonté et porte une page
+        public Calque Logo, Accueil, Page;
+        public float ForceAccueil = 1, ForcePage = 1;
+        public bool Attendre;                      // attend l'image exacte de la route au lieu de garder la précédente
+    }
+
     /// <summary>
-    /// La route : ciel, ville, lampadaires. jour va de 0 (nuit) à 1 (matin). Dessin prévu pour 1040 x 680 ; en plein écran,
-    /// largeur et hauteur donnent la place en plus, sans rien étirer. Le fond fixe est gardé en image : seuls la route et les lampadaires sont redessinés.
+    /// Ce qu'on voit du siège : la route derrière le pare-brise mouillé, et le tableau de bord avec sa courbe.
+    /// Les mesures suivent la suite de Fibonacci (8, 13, 21, 34, 55, 89) et le tableau de bord est au nombre d'or (0,618) de la hauteur.
     /// </summary>
     public class Decor : IDisposable
     {
         public const int L = 1040, H = 680;
-        const float VY = 336, Bas = 490;   // horizon, bas de la route
+        public const float Or = 0.618f, Galbe = 21, Haut = 89;   // Galbe : la courbe est plus basse sur les côtés ; Haut : place du pare-brise quand une page est ouverte
         public static readonly Color Bord = Color.FromArgb(8, 15, 19), Ivoire = Color.FromArgb(244, 239, 230), Rose = Color.FromArgb(255, 111, 174);
+        const int Noir = unchecked((int)0xFF080F13);
 
-        readonly float ech, large, haut, dy, VX;
-        readonly Bitmap halo;
-        readonly GraphicsPath planche = new GraphicsPath();
-        Toile fond;
-        int cleFond = -1;
+        readonly float ech; readonly int large, haut, pas, vl, vh, pl, ph;   // pas : 2 sur les très grands écrans, où la scène est calculée à demi-taille
+        readonly Film film = new Film();
+        readonly Pluie pluie;
+        readonly int[] vue, petite, ombre, ombreX, ombreY, colonne, poids, grain, reflet;
+        readonly float[] courbe;
+        readonly float zoom, coupe;
 
         public Decor(float ech, int pixelsLarge, int pixelsHaut)
         {
-            this.ech = ech; large = pixelsLarge / ech; haut = pixelsHaut / ech; dy = Math.Max(0, (haut - H) / 2); VX = 700 * large / L;
-            halo = Halo(512);   // grand et flou : l'agrandir au plus simple ne se voit pas et coûte bien moins
-            planche.AddBezier(0, 486, large / 3, 462, large * 2 / 3, 462, large, 486);
-            planche.AddLine(large, haut, 0, haut); planche.CloseFigure();
+            this.ech = ech; large = pixelsLarge; haut = pixelsHaut; pas = large > 2200 ? 2 : 1;
+            float bas = Sol(0) + Galbe * ech + 2;
+            vl = (large + pas - 1) / pas; vh = (int)Math.Ceiling(bas / pas) + 1; pl = (vl + 3) / 4; ph = (vh + 3) / 4;
+            vue = new int[vl * vh]; petite = new int[pl * ph]; courbe = new float[large];
+            zoom = Math.Max(vl / (float)Film.L, vh / (float)Film.H);
+            coupe = (Film.H * zoom - vh) * Or;             // ce qui dépasse est coupé surtout en haut
+            // Une ombre à gauche sous les textes, une autre en haut sous les commandes. Jamais au-dessus de 228 : il reste de la place pour les reflets.
+            ombre = new int[vl]; ombreX = new int[vl]; ombreY = new int[vh]; colonne = new int[vl]; poids = new int[vl];
+            float gauche = (Film.L * zoom - vl) / 2;
+            for (int x = 0; x < vl; x++)
+            {
+                float t = x / (float)vl;
+                ombreX[x] = (int)(228 * (0.30f + 0.70f * Doux(t / Or)) * (1 - 0.30f * Doux((t - 0.8f) / 0.2f)));
+                float s = Math.Min(Film.L - 1.01f, (x + 0.5f + gauche) / zoom); colonne[x] = (int)s; poids[x] = (int)((s - (int)s) * 256);
+            }
+            for (int y = 0; y < vh; y++) { float t = y * pas / ech; ombreY[y] = (int)(256 * (0.62f + 0.38f * Doux(t / 144))); }
+            var alea = new Random(3); grain = new int[4096]; for (int i = 0; i < grain.Length; i++) grain[i] = alea.Next(2) * 0x010000 | alea.Next(2) * 0x0100 | alea.Next(2);
+            reflet = new int[vl + vh + 2];
+            pluie = new Pluie(vl, vh, ech / pas);
         }
 
-        public void Dispose() { halo.Dispose(); planche.Dispose(); if (fond != null) fond.Dispose(); }
+        public void Dispose() { film.Dispose(); }
+
+        /// <summary>Hauteur du tableau de bord au milieu de la fenêtre, en pixels.</summary>
+        public float Sol(float monte) { return haut * Or + (Haut * ech - haut * Or) * monte; }
 
         /// <summary>Partie qui bouge, en pixels : le reste de la fenêtre n'a pas à être redessiné.</summary>
-        public Rectangle Scene
-        {
-            get { int x = (int)((VX - 125) * ech); return new Rectangle(x, 0, (int)Math.Ceiling(large * ech) - x, (int)((Bas + dy) * ech)); }
-        }
+        public Rectangle Scene(float monte) { return new Rectangle(0, 0, large, Math.Min(haut, (int)(Sol(monte) + (Galbe + 21) * ech))); }
 
-        /// <summary>Lumière qui s'éteint en douceur, avec un grain invisible qui évite les cercles dans le dégradé.</summary>
-        static Bitmap Halo(int n)
-        {
-            var alea = new Random(3);
-            return Remplir(n, n, (x, y, px) =>
-            {
-                double dx = (x + 0.5) * 2 / n - 1, dy = (y + 0.5) * 2 / n - 1, r = Math.Sqrt(dx * dx + dy * dy);
-                double bord = r >= 1 ? 0 : (1 - r) * (1 - r), a = bord * (0.34 + 0.5 * Math.Exp(-r * r * 26)), grain = alea.NextDouble();
-                px[3] = (int)(a * 255 + grain * (r < 1 ? 1 : 0));
-                px[0] = Math.Min(px[3], (int)(a * 255 + grain)); px[1] = Math.Min(px[3], (int)(a * (165 + 40 * Math.Exp(-r * r * 26)) + grain)); px[2] = Math.Min(px[3], (int)(a * (84 + 60 * Math.Exp(-r * r * 26)) + grain));
-            });
-        }
-
-        /// <summary>Remplit une image point par point : pixel reçoit x, y et doit écrire rouge, vert, bleu, opacité (déjà multipliés par l'opacité).</summary>
-        static Bitmap Remplir(int l, int h, Action<int, int, int[]> pixel)
-        {
-            var b = new Bitmap(l, h, PixelFormat.Format32bppPArgb);
-            var d = b.LockBits(new Rectangle(0, 0, l, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
-            var ligne = new int[l]; var c = new int[4];
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < l; x++) { pixel(x, y, c); ligne[x] = c[3] << 24 | c[0] << 16 | c[1] << 8 | c[2]; }
-                Marshal.Copy(ligne, 0, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), l);
-            }
-            b.UnlockBits(d);
-            return b;
-        }
+        public static float Doux(float t) { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); }
 
         public static Color Mel(Color a, Color b, float t)
         {
             t = Math.Max(0, Math.Min(1, t));
             return Color.FromArgb((int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
-        static Color C(int rvb) { return Color.FromArgb(255, Color.FromArgb(rvb)); }
-        static Color N(int nuit, int matin, float jour) { return Mel(C(nuit), C(matin), jour); }
 
-        static readonly int[] Trame = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        /// <summary>Fait vivre la pluie. Elle s'arrête quand le jour se lève.</summary>
+        public void Avancer(float dt, float vitesse, float jour) { pluie.Avancer(dt, vitesse, 1 - Doux(jour * 1.6f)); }
 
-        /// <summary>Le ciel, ligne par ligne, avec une trame très fine : un dégradé sombre fait des bandes sinon.</summary>
-        void Ciel(Bitmap b, float jour)
+        /// <summary>Lumière d'un lampadaire qui passe au-dessus de la voiture, de 0 à 1. Il y en a un tous les 30 mètres.</summary>
+        static float Passage(double route, out float ou) { double t = route / 30; ou = (float)(t - Math.Floor(t)); return (float)Math.Pow(0.5 + 0.5 * Math.Cos((ou - 0.55) * 2 * Math.PI), 2); }
+
+        /// <summary>Compose l'image dans la toile. tout : la fenêtre entière ; sinon seulement ce qui bouge.</summary>
+        public void Dessiner(Toile toile, Moment m, bool tout)
         {
-            float[] place = { 0, 0.5f, 0.84f, 1 };
-            var teintes = new[] { N(0x06151F, 0x6FB0B8, jour), N(0x0D3440, 0xA9CBC0, jour), N(0x4A5A50, 0xF3D2A4, jour), N(0xD08748, 0xFFB27A, jour) };
-            int fin = Math.Min(b.Height, (int)((VY + dy + 2) * ech)), l = b.Width;
-            var d = b.LockBits(new Rectangle(0, 0, l, fin), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
-            var ligne = new int[l]; var motif = new int[4];
-            for (int y = 0; y < fin; y++)
+            float sol = Sol(m.Monte), galbe = Galbe * ech, ou, lampe = Passage(m.Route, out ou) * (1 - m.Jour);
+            for (int x = 0; x < large; x++) { float t = (x + 0.5f) / large; courbe[x] = sol + galbe * (1 - 4 * t * (1 - t)); }
+            int lignes = Math.Min(vh, (int)Math.Ceiling((sol + galbe + 1) / pas) + 1);
+            Paysage(film.Vue(m.Route, m.Vitesse < 0.7f, m.Jour, m.Attendre), lignes, Montee(m.Monte), ou, lampe, m.Jour);
+            Reduire(lignes);
+            pluie.Dessiner(vue, petite, pl, (lignes + 3) / 4, lignes);
+
+            int bas = tout ? haut : Scene(m.Monte).Height;
+            var d = toile.Image.LockBits(new Rectangle(0, 0, large, bas), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+            try
             {
-                float t = Math.Min(1, (y + 0.5f) / fin); int i = t < place[1] ? 0 : t < place[2] ? 1 : 2;
-                float k = (t - place[i]) / (place[i + 1] - place[i]); Color u = teintes[i], v = teintes[i + 1];
-                float r = u.R + (v.R - u.R) * k, g = u.G + (v.G - u.G) * k, bl = u.B + (v.B - u.B) * k;
-                for (int x = 0; x < 4; x++)
+                int bandes = Math.Max(1, Math.Min(16, bas / 32));
+                Parallel.For(0, bandes, b =>
                 {
-                    float s = (Trame[(y & 3) * 4 + x] + 0.5f) / 16;
-                    motif[x] = unchecked((int)0xFF000000) | Math.Min(255, (int)(r + s)) << 16 | Math.Min(255, (int)(g + s)) << 8 | Math.Min(255, (int)(bl + s));
-                }
-                for (int x = 0; x < l; x++) ligne[x] = motif[x & 3];
-                Marshal.Copy(ligne, 0, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), l);
-            }
-            b.UnlockBits(d);
-        }
-
-        /// <summary>Tout ce qui ne bouge pas. Redessiné seulement quand la lumière change.</summary>
-        Toile Fond(float jour)
-        {
-            int cle = (int)Math.Round(jour * 60);
-            if (cle == cleFond) return fond;
-            cleFond = cle; jour = cle / 60f;
-            if (fond == null) fond = new Toile((int)Math.Round(large * ech), (int)Math.Round(haut * ech));
-            Ciel(fond.Image, jour);
-            using (var g = Graphics.FromImage(fond.Image))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.ScaleTransform(ech, ech); g.TranslateTransform(0, dy);
-                Color loin = N(0x1B3B42, 0xA9C9BC, jour), colline = N(0x0A242E, 0x7FACA8, jour), sol = N(0x0A1A21, 0x88A399, jour), bitume = N(0x0F2129, 0x6F807D, jour), reflet = N(0xC98A50, 0xFFF0D8, jour);
-                if (jour > 0.35f)
-                {
-                    float monte = (jour - 0.35f) / 0.65f;
-                    using (var b = new SolidBrush(Color.FromArgb((int)(255 * Math.Min(1, monte * 2)), 255, 243, 214))) g.FillEllipse(b, VX - 46, VY - 52 + 50 * (1 - monte), 92, 92);
-                }
-                // Deux rangées de collines, la plus lointaine presque fondue dans le ciel.
-                float k = large / L;
-                Collines(g, loin, new[] { P(0, 318), P(180 * k, 288), P(330 * k, 318), P(520 * k, 316), P(690 * k, 314), P(850 * k, 268), P(large, 300) });
-                Collines(g, colline, new[] { P(0, 316), P(120 * k, 302), P(260 * k, 318), P(430 * k, 322), P(640 * k, 334), P(860 * k, 312), P(large, 290) });
-                Ville(g, colline, jour);
-                using (var b = new SolidBrush(sol)) g.FillRectangle(b, -1, VY, large + 2, haut);
-                Lueurs(g, jour);
-                using (var b = new SolidBrush(bitume)) g.FillPolygon(b, new[] { P(VX - 3, VY), P(VX - 470, Bas), P(VX + 300, Bas), P(VX + 3, VY) });
-                using (var b = new LinearGradientBrush(new RectangleF(0, VY - 1, large, Bas - VY + 2), Color.FromArgb(76, reflet), Color.FromArgb(0, reflet), 90f))
-                    g.FillPolygon(b, new[] { P(VX - 3, VY), P(VX - 470, Bas), P(VX + 300, Bas), P(VX + 3, VY) });
-                using (var b = new SolidBrush(Color.FromArgb(90, 242, 227, 200)))   // les deux bords de la chaussée
-                {
-                    g.FillPolygon(b, new[] { P(VX - 3, VY), P(VX - 456, Bas), P(VX - 448, Bas), P(VX - 2.6f, VY) });
-                    g.FillPolygon(b, new[] { P(VX + 3, VY), P(VX + 288, Bas), P(VX + 280, Bas), P(VX + 2.6f, VY) });
-                }
-                Planche(g);
-            }
-            return fond;
-        }
-
-        void Planche(Graphics g)
-        {
-            using (var b = new SolidBrush(Bord)) g.FillPath(b, planche);
-            using (var stylo = new Pen(Color.FromArgb(255, 87, 63, 41), 1.5f)) g.DrawBezier(stylo, 0, 486, large / 3, 462, large * 2 / 3, 462, large, 486);
-        }
-
-        void Collines(Graphics g, Color c, PointF[] crete)
-        {
-            using (var p = new GraphicsPath())
-            using (var b = new SolidBrush(c)) { p.AddCurve(crete, 0.5f); p.AddLine(large, VY + 4, 0, VY + 4); p.CloseFigure(); g.FillPath(b, p); }
-        }
-
-        void Ville(Graphics g, Color c, float jour)
-        {
-            var alea = new Random(7); float gauche = VX - 700, feux = Math.Max(0, 1 - jour * 1.2f);
-            int[] tours = { 452, 13, 34, 468, 18, 58, 489, 12, 44, 504, 22, 76, 529, 14, 50, 546, 18, 38, 567, 12, 26 };
-            using (var b = new SolidBrush(c)) for (int i = 0; i < tours.Length; i += 3) g.FillRectangle(b, gauche + tours[i], VY - tours[i + 2], tours[i + 1], tours[i + 2] + 2);
-            using (var b = new SolidBrush(Color.FromArgb((int)(190 * feux), 255, 217, 160)))
-                for (int i = 0; i < tours.Length; i += 3)
-                    for (float y = VY - tours[i + 2] + 5; y < VY - 6; y += 6)
-                        for (float x = tours[i] + 3; x < tours[i] + tours[i + 1] - 2; x += 4)
-                            if (alea.NextDouble() < 0.38) g.FillRectangle(b, gauche + x, y, 1.6f, 2.2f);
-        }
-
-        /// <summary>Les lumières de la plaine : serrées contre l'horizon, jamais derrière le texte.</summary>
-        void Lueurs(Graphics g, float jour)
-        {
-            var alea = new Random(11); float feux = Math.Max(0, 1 - jour * 1.2f);
-            int[] teintes = { 0xFFB566, 0xFFD9A0, 0xFFE9C9, 0x8FD0D0 };
-            for (int i = 0; i < 46; i++)
-            {
-                double n = alea.NextDouble(); float x = VX - 270 + (float)alea.NextDouble() * 225, y = VY + 2 + (float)(n * n * 13), r = 0.6f + (float)n * 0.7f;
-                if (x > VX - 40 - (y - VY) * 3.2f) continue;
-                using (var b = new SolidBrush(Color.FromArgb((int)(feux * (90 + alea.Next(130))), C(teintes[alea.Next(4)])))) g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r);
-            }
-        }
-
-        static PointF P(float x, float y) { return new PointF(x, y); }
-
-        /// <summary>Dessine la scène. route est la distance parcourue ; decalage remonte l'image (écran « Choisir »).</summary>
-        public void Dessiner(Graphics g, Toile cible, float jour, double route, float decalage)
-        {
-            var depart = g.Save();
-            float monte = decalage > 0 ? decalage + dy : 0;
-            var f0 = Fond(jour);
-            cible.Copier(g, f0, (int)Math.Round(monte * ech));
-            g.TranslateTransform(0, -(int)Math.Round(monte * ech));
-            g.ScaleTransform(ech, ech); g.TranslateTransform(0, dy);
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-            // Ligne centrale : même vitesse que les lampadaires, vue en perspective (taille = 1 / distance).
-            double f = route / 0.8 - Math.Floor(route / 0.8);
-            using (var b = new SolidBrush(Color.FromArgb(204, 242, 227, 200)))
-                for (int i = 0; i < 26; i++)
-                {
-                    double z = Math.Max(0.3, 0.55 + (i - f) * 0.8);
-                    float s1 = (float)(1 / z), s2 = (float)(1 / (z + 0.36));
-                    if (VY + 124 * s2 > Bas) continue;
-                    g.FillPolygon(b, new[] { P(VX - 89 * s1, VY + 124 * s1), P(VX - 74 * s1, VY + 124 * s1), P(VX - 74 * s2, VY + 124 * s2), P(VX - 89 * s2, VY + 124 * s2) });
-                }
-            int feu = (int)(255 * Math.Max(0, 1 - jour * 1.6f));
-            if (feu > 0)
-                using (var b1 = new SolidBrush(Color.FromArgb(feu / 4, 255, 59, 48))) using (var b2 = new SolidBrush(Color.FromArgb(feu, 255, 90, 74)))
-                    foreach (float x in new[] { VX + 7, VX + 21 }) { g.FillEllipse(b1, x - 7, VY + 6, 14, 14); g.FillEllipse(b2, x - 2.2f, VY + 10.8f, 4.4f, 4.4f); }
-
-            double q = route - Math.Floor(route); float eclat = Math.Max(0, 1 - jour * 1.4f);
-            using (var lampe = new SolidBrush(N(0xFFE7C4, 0x28464C, jour * 1.4f)))
-            using (var att = new ImageAttributes())
-            {
-                if (eclat < 1) att.SetColorMatrix(new ColorMatrix { Matrix33 = eclat });
-                for (int i = 8; i >= (decalage > 0 ? 1 : 0); i--)
-                {
-                    float s = (float)(1 / (0.4 + (i + 1 - q)));
-                    if (VX + 218 * s > large + 10) continue;   // sorti de l'image
-                    Func<float, float, PointF> k = (x, y) => new PointF(VX + x * s, VY + y * s);
-                    using (var mat = new GraphicsPath())
-                    using (var stylo = new Pen(N(0x040D12, 0x28464C, jour), Math.Max(0.8f, 7 * s)) { LineJoin = LineJoin.Round })
+                    var ligne = new int[large];
+                    for (int y = bas * b / bandes; y < bas * (b + 1) / bandes; y++)
                     {
-                        mat.AddLine(k(306, 150), k(306, -240));
-                        mat.AddBezier(k(306, -240), k(306, -256), k(298, -264), k(282, -264));
-                        mat.AddLine(k(282, -264), k(240, -264));
-                        g.DrawPath(stylo, mat);
+                        Fenetre(y, ligne, m, sol, lampe);
+                        Marshal.Copy(ligne, 0, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), large);
                     }
-                    PointF a = k(98, -402), c = k(218, -268);
-                    var zone = Rectangle.Round(new RectangleF(a.X, a.Y, 280 * s, 280 * s));
-                    if (eclat >= 1) g.DrawImage(halo, zone); else if (eclat > 0.01f) g.DrawImage(halo, zone, 0, 0, halo.Width, halo.Height, GraphicsUnit.Pixel, att);
-                    g.FillEllipse(lampe, c.X, c.Y, 40 * s, 12 * s);
+                });
+            }
+            finally { toile.Image.UnlockBits(d); }
+        }
+
+        /// <summary>Quand le tableau de bord monte, la vue remonte aussi : l'horizon et la ville restent dans la bande du haut.</summary>
+        float Montee(float monte) { return (0.64f * Film.H * zoom - coupe - 121 * ech / pas) * monte; }
+
+        /// <summary>La route, agrandie à la taille de la fenêtre, assombrie là où il y a du texte, avec le reflet des lampadaires sur le verre.</summary>
+        void Paysage(int[] film, int lignes, float monte, float ou, float lampe, float jour)
+        {
+            for (int x = 0; x < vl; x++) ombre[x] = ombreX[x] + (int)((228 - ombreX[x]) * 0.38f * jour);   // au matin, il fait plus clair partout
+            // Le reflet : une bande oblique, à peine visible, qui traverse le pare-brise avec chaque lampadaire.
+            float centre = (1.25f - 1.5f * ou) * vl, largeur = 0.10f * vl;
+            for (int i = 0; i < reflet.Length; i++)
+            {
+                float t = (i - centre) / largeur, t2 = (i - centre - 0.17f * vl) / (largeur * 0.3f), f = (float)(Math.Exp(-t * t) + 0.6 * Math.Exp(-t2 * t2)) * (0.25f + 0.75f * lampe) * 15;
+                reflet[i] = (int)f << 16 | (int)(f * 0.62f) << 8 | (int)(f * 0.4f);
+            }
+            int bandes = Math.Max(1, Math.Min(16, lignes / 16));
+            Parallel.For(0, bandes, b =>
+            {
+                for (int y = lignes * b / bandes; y < lignes * (b + 1) / bandes; y++)
+                {
+                    float s = Math.Max(0, Math.Min(Film.H - 1.01f, (y + 0.5f + coupe + monte) / zoom)); int k = (int)((s - (int)s) * 256), l1 = (int)s * Film.L, l2 = l1 + Film.L, i = y * vl, fond = ombreY[y], biais = y * 5 / 8, g0 = (y * 1319) & 4095;
+                    for (int x = 0; x < vl; x++, i++)
+                    {
+                        int c = colonne[x], p = poids[x], a1 = film[l1 + c], a2 = film[l1 + c + 1], b1 = film[l2 + c], b2 = film[l2 + c + 1];
+                        int rb1 = a1 & 0xFF00FF, rb2 = b1 & 0xFF00FF, v1 = a1 >> 8 & 0xFF, v2 = b1 >> 8 & 0xFF;
+                        rb1 = (rb1 + (((a2 & 0xFF00FF) - rb1) * p >> 8)) & 0xFF00FF; rb2 = (rb2 + (((b2 & 0xFF00FF) - rb2) * p >> 8)) & 0xFF00FF;
+                        v1 += ((a2 >> 8 & 0xFF) - v1) * p >> 8; v2 += ((b2 >> 8 & 0xFF) - v2) * p >> 8;
+                        rb1 = (rb1 + ((rb2 - rb1) * k >> 8)) & 0xFF00FF; v1 += (v2 - v1) * k >> 8;
+                        int o = ombre[x] * fond >> 8;
+                        vue[i] = unchecked((int)0xFF000000) | (int)(((uint)rb1 * (uint)o >> 8) & 0xFF00FF) | (v1 * o & 0xFF00);
+                        vue[i] += reflet[x + biais] + grain[(g0 + x * 7) & 4095];
+                    }
+                }
+            });
+        }
+
+        void Reduire(int lignes)
+        {
+            int n = (lignes + 3) / 4;
+            for (int y = 0; y < n; y++)
+            {
+                int a = Math.Min(lignes - 1, y * 4 + 1) * vl, b = Math.Min(lignes - 1, y * 4 + 3) * vl;
+                for (int x = 0; x < pl; x++)
+                {
+                    int x1 = Math.Min(vl - 1, x * 4 + 1), x2 = Math.Min(vl - 1, x * 4 + 3), c1 = vue[a + x1], c2 = vue[a + x2], c3 = vue[b + x1], c4 = vue[b + x2];
+                    petite[y * pl + x] = ((c1 >> 2 & 0x3F3F3F) + (c2 >> 2 & 0x3F3F3F) + (c3 >> 2 & 0x3F3F3F) + (c4 >> 2 & 0x3F3F3F));
                 }
             }
-            Planche(g);   // les pieds des lampadaires passent derrière le tableau de bord
-            g.Restore(depart);
+        }
+
+        /// <summary>Une ligne de la fenêtre : la scène au-dessus de la courbe, le tableau de bord dessous, puis les textes et la page.</summary>
+        void Fenetre(int y, int[] ligne, Moment m, float sol, float lampe)
+        {
+            float bord = 21 * ech;
+            if (y < sol + (Galbe + 1) * ech)
+            {
+                int i = Math.Min(vh - 1, y / pas) * vl;
+                if (pas == 1) Array.Copy(vue, i, ligne, 0, large);
+                else
+                {
+                    int j = (y & 1) == 0 ? i : Math.Min(vh - 1, y / 2 + 1) * vl;
+                    for (int x = 0; x < large; x++)
+                    {
+                        int q = x >> 1, r = (x & 1) == 0 ? q : Math.Min(vl - 1, q + 1);
+                        ligne[x] = unchecked((int)0xFF000000) | (vue[i + q] >> 2 & 0x3F3F3F) + (vue[i + r] >> 2 & 0x3F3F3F) + (vue[j + q] >> 2 & 0x3F3F3F) + (vue[j + r] >> 2 & 0x3F3F3F);
+                    }
+                }
+            }
+            if (y > sol - 2)
+            {
+                float fait = m.Progres < 0 ? -1 : m.Progres * large, trait = 1.1f * ech;
+                for (int x = 0; x < large; x++)
+                {
+                    float d = y + 0.5f - courbe[x];
+                    if (d < -0.5f) continue;
+                    if (d > bord) { ligne[x] = Noir; continue; }
+                    // Le rebord accroche la lumière des lampadaires. Pendant une installation, il se remplit de rose.
+                    float ligneVive = Math.Max(0, Math.Min(1, trait + 0.5f - d)), lueur = (1 - d / bord) * (1 - d / bord);
+                    bool rose = x < fait;
+                    float f = ligneVive * (rose ? 1 : 0.42f + 0.3f * lampe) + lueur * (rose ? 0.16f : 0.05f + 0.10f * lampe);
+                    int r = Math.Min(255, (int)(8 + f * (rose ? 247 : 200))), v = Math.Min(255, (int)(15 + f * (rose ? 96 : 118))), b = Math.Min(255, (int)(19 + f * (rose ? 155 : 58)));
+                    int c = unchecked((int)0xFF000000) | r << 16 | v << 8 | b;
+                    ligne[x] = d < 0.5f ? Film.Entre(ligne[x], c, (int)((d + 0.5f) * 256)) : c;
+                }
+            }
+            if (m.Accueil != null)
+            {
+                int bouge = (int)((Sol(0) - sol) + 0.5f), leger = (int)(34 * ech * m.Monte), limite = (int)(Sol(0) + Galbe * ech), force = (int)(256 * m.ForceAccueil);
+                if (y + leger < limite) m.Accueil.Poser(y + leger, ligne, force);      // les textes devant la route
+                if (y + bouge >= limite) m.Accueil.Poser(y + bouge, ligne, force);     // ceux du tableau de bord montent avec lui
+            }
+            if (m.Page != null) m.Page.Poser(y - (haut - m.Page.H) - (int)(sol - Sol(1) + 0.5f), ligne, (int)(256 * m.ForcePage));
+            if (m.Logo != null) m.Logo.Poser(y, ligne, 256);
         }
     }
 
@@ -286,10 +296,8 @@ namespace MesPilotes
         [StructLayout(LayoutKind.Sequential)]
         struct Entete { public int Taille, Largeur, Hauteur; public short Plans, Bits; public int Compression, Octets, PpmX, PpmY, Utiles, Importantes; }
 
-        [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")] static extern void Deplacer(IntPtr vers, IntPtr de, IntPtr octets);
-
         public readonly Bitmap Image;
-        IntPtr dc, section, avant, pixels;
+        IntPtr dc, section, avant;
 
         public Toile(int l, int h)
         {
@@ -298,24 +306,10 @@ namespace MesPilotes
                 var e = new Entete { Taille = 40, Largeur = l, Hauteur = -h, Plans = 1, Bits = 32 }; IntPtr bits;
                 dc = CreateCompatibleDC(IntPtr.Zero);
                 section = CreateDIBSection(dc, ref e, 0, out bits, IntPtr.Zero, 0);
-                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); pixels = bits; return; }
+                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); return; }
                 DeleteDC(dc); dc = IntPtr.Zero;
             }
             Image = new Bitmap(l, h, PixelFormat.Format32bppPArgb);
-        }
-
-        /// <summary>Recopie une autre image de même taille, remontée de quelques lignes, dans la partie que g redessine. Elle est opaque : aucun mélange à calculer.</summary>
-        public void Copier(Graphics g, Toile source, int remonte)
-        {
-            if (pixels == IntPtr.Zero || source.pixels == IntPtr.Zero)
-            {
-                g.CompositingMode = CompositingMode.SourceCopy; g.DrawImageUnscaled(source.Image, 0, -remonte); g.CompositingMode = CompositingMode.SourceOver;
-                return;
-            }
-            g.Flush(FlushIntention.Sync); GdiFlush();
-            var r = Rectangle.Intersect(Rectangle.Ceiling(g.VisibleClipBounds), new Rectangle(0, 0, Image.Width, Math.Min(Image.Height, source.Image.Height - remonte)));
-            long ligne = Image.Width * 4L;
-            for (int y = r.Top; y < r.Bottom; y++) Deplacer(new IntPtr(pixels.ToInt64() + y * ligne + r.Left * 4L), new IntPtr(source.pixels.ToInt64() + (y + remonte) * ligne + r.Left * 4L), new IntPtr(r.Width * 4L));
         }
 
         public void Montrer(Graphics g, Rectangle r)
