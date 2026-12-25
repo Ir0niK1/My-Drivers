@@ -336,7 +336,7 @@ static class Tests
             var w = new Analyse(); Logiciels.Chercher(w, Console.WriteLine);
             foreach (var x in w.Mises) Console.WriteLine("logiciel : " + x.Titre + " | " + x.UpdateId + " | " + x.Avant + " | " + x.Version + (x.ACocher ? "" : " | d'office"));
             V(w.Avertissements.Count == 0 && w.Mises.Count > 0, "winget répond : " + string.Join(" ", w.Avertissements));
-            var petit = w.Mises.FirstOrDefault(x => x.UpdateId == "7zip.7zip" || x.UpdateId == "Notepad++.Notepad++");
+            var petit = w.Mises.FirstOrDefault(x => x.UpdateId == "Microsoft.VCRedist.2013.x64" || x.UpdateId == "7zip.7zip" || x.UpdateId == "Notepad++.Notepad++");
             if (petit != null)
             {
                 bilan.Clear(); Moteur.Installer(new List<MajPilote> { petit }, bilan, (t, p) => { });
