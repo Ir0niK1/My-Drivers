@@ -337,13 +337,13 @@ namespace MesPilotes
                 int l = 0;
                 foreach (var s in titre.Split('\n')) g.DrawString(s, F("Barlow Medium", 58), b, P(40), P(92 + 61 * l++), StringFormat.GenericTypographic);
             }
-            if (scene) return;
             using (var b = new SolidBrush(doux))
             using (var fmt = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisWord })
             {
                 fmt.FormatFlags = StringFormatFlags.LineLimit;
                 g.DrawString(texte, F("Barlow", 18), b, new RectangleF(P(40), P(228), P(450), P(132)), fmt);
             }
+            if (scene) return;
             for (int i = 0; i < colonnes.Count; i++)
             {
                 var c = colonnes[i]; float x = P(40 + 246 * i), l = P(222);

@@ -217,6 +217,7 @@ namespace MesPilotes
                     Etat = panne ? Etat.Probleme : Etat.Rien
                 };
                 List<string> hw; if (ids.TryGetValue(id, out hw)) c.Ids = hw;
+                var actuel = PiloteActuel(id); if (actuel[0] != "") { c.Version = actuel[0]; c.Inf = actuel[1]; }
                 if (panne) c.Detail = Panne(pannes[id]);
                 if (Contient(c.Fournisseur, "nvidia") && classe.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase)) c.Version = VersionNvidia(c.Version);
                 bruts.Add(c);
