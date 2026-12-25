@@ -137,9 +137,9 @@ namespace MesPilotes
                 using (var s = new Pen(Color.FromArgb(28, 5, 16), 2.4f * ech)) g.DrawLines(s, new[] { new PointF(1 + c * .22f, y + c * .52f), new PointF(1 + c * .43f, y + c * .73f), new PointF(1 + c * .8f, y + c * .28f) });
             }
             else using (var s = new Pen(Color.FromArgb(169, 185, 187), 1.6f * ech)) g.DrawRectangle(s, 2, y, c - 1, c - 1);
-            Fenetre.Mots(g, Text, Polices.F("Barlow SemiBold", 17 * ech), ForeColor, new RectangleF(40 * ech, 0, l * .5f - 48 * ech, Height));
-            Fenetre.Mots(g, change, Polices.F("Barlow", 15 * ech), Color.FromArgb(255, 184, 214), new RectangleF(l * .5f, 0, l * .27f, Height));
-            Fenetre.Mots(g, source, Polices.F("Barlow", 15 * ech), Color.FromArgb(169, 185, 187), new RectangleF(l * .78f, 0, l * .22f, Height));
+            Fenetre.Mots(g, Text, Polices.F("Barlow SemiBold", 17 * ech), ForeColor, new RectangleF(40 * ech, 0, l * .46f - 44 * ech, Height));
+            Fenetre.Mots(g, change, Polices.F("Barlow", 15 * ech), Color.FromArgb(255, 184, 214), new RectangleF(l * .46f, 0, l * .27f, Height));
+            Fenetre.Mots(g, source, Polices.F("Barlow", 15 * ech), Color.FromArgb(169, 185, 187), new RectangleF(l * .75f, 0, l * .25f, Height));
             using (var s = new Pen(Color.FromArgb(31, 48, 54))) g.DrawLine(s, 0, Height - 1, l, Height - 1);
             if (Focused && ShowFocusCues) using (var s = new Pen(ForeColor) { DashStyle = DashStyle.Dot }) g.DrawRectangle(s, 0, 1, l - 2, Height - 4);
         }
@@ -166,7 +166,8 @@ namespace MesPilotes
         string titre = "", texte = "", pied = "";
         List<Colonne> colonnes = new List<Colonne>();
         float progres = -1, jour = 0, jourVise = 0;
-        double route = 0.6, vitesse = 0;
+        const double Repos = 0.21;
+        double route = Repos, vitesse = 0, arret = -1, freinage = 1;
         bool roule;
         DateTime derniere = DateTime.Now;
 
@@ -270,9 +271,15 @@ namespace MesPilotes
         {
             var t = DateTime.Now; double dt = Math.Min(0.1, (t - derniere).TotalSeconds); derniere = t;
             if (WindowState == FormWindowState.Minimized) return;
-            vitesse += ((roule ? 0.85 : 0) - vitesse) * Math.Min(1, dt * 1.6);
-            if (!roule && vitesse < 0.01) vitesse = 0;
-            route += vitesse * dt;
+            if (roule) { arret = -1; vitesse += (0.85 - vitesse) * Math.Min(1, dt * 1.6); route += vitesse * dt; }
+            else if (vitesse > 0)
+            {
+                // On freine pour s'arrêter toujours au même endroit entre deux lampadaires.
+                if (arret < 0) { arret = Math.Ceiling(route + 0.3 - Repos) + Repos; freinage = vitesse / (arret - route); }
+                route += (arret - route) * Math.Min(1, dt * freinage);
+                vitesse = (arret - route) * freinage;
+                if (arret - route < 0.004) { route = arret; vitesse = 0; }
+            }
             bool lumiere = jour != jourVise;
             if (lumiere)
             {
@@ -314,7 +321,7 @@ namespace MesPilotes
                 else using (var b = new SolidBrush(Decor.Bord)) g.FillRectangle(b, 0, P(168), ClientSize.Width, ClientSize.Height);
             }
             Invalidate(zone, false);
-            if (scene) { son.Invalidate(); page.Invalidate(); reduire.Invalidate(); fermer.Invalidate(); }
+            if (scene) { Update(); foreach (var b in new[] { page, son, reduire, fermer }) { b.Invalidate(); b.Update(); } }
         }
 
         void Textes(Graphics g, bool scene)
@@ -332,7 +339,7 @@ namespace MesPilotes
             using (var fmt = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisWord })
             {
                 fmt.FormatFlags = StringFormatFlags.LineLimit;
-                g.DrawString(texte, F("Barlow", 18), b, new RectangleF(P(40), P(228), P(430), P(132)), fmt);
+                g.DrawString(texte, F("Barlow", 18), b, new RectangleF(P(40), P(228), P(450), P(132)), fmt);
             }
             for (int i = 0; i < colonnes.Count; i++)
             {
@@ -351,7 +358,7 @@ namespace MesPilotes
 
         bool TexteTropLong()
         {
-            using (var g = CreateGraphics()) return g.MeasureString(texte, F("Barlow", 18), P(430), StringFormat.GenericTypographic).Height > P(132);
+            using (var g = CreateGraphics()) return g.MeasureString(texte, F("Barlow", 18), P(450), StringFormat.GenericTypographic).Height > P(132);
         }
 
         protected override void OnPaint(PaintEventArgs e) { e.Graphics.DrawImage(trame, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel); }
@@ -482,7 +489,7 @@ namespace MesPilotes
             Montrer(titre, string.Join("\n", s), n > 0 ? "Tout mettre à jour" : "Voir mon PC", n > 0 ? (Action)(() => MettreAJour(normales)) : Choisir, n > 0 ? "Choisir" : null, Choisir);
         }
 
-        static string Court(string s) { return s.Replace("(R)", "").Replace("(TM)", "").Replace("  ", " ").Trim(); }
+        static string Court(string s) { return s.Replace("(R)", "").Replace("(TM)", "").Replace("NVIDIA GeForce", "GeForce").Replace("  ", " ").Trim(); }
 
         string Changement(MajPilote m, Composant c)
         {
@@ -634,7 +641,7 @@ namespace MesPilotes
                 foreach (var m in analyse.Mises)
                 {
                     var c = Moteur.Cibles(analyse, m).FirstOrDefault();
-                    var l = new Ligne(ech, Court(m.Firmware || c == null ? m.Titre : c.Nom), m.Firmware ? "Firmware : avancé" : Changement(m, c), m.Source + (m.Taille > 0 ? ", " + Moteur.Octets(m.Taille) : ""), !m.Firmware) { Width = P(588), Tag = m };
+                    var l = new Ligne(ech, Court(m.Firmware || c == null ? m.Titre : c.Nom), m.Firmware ? "Firmware : avancé" : Changement(m, c), (m.Source == "Catalogue Microsoft" ? "Microsoft" : m.Source) + (m.Taille > 1000000 ? ", " + Moteur.Octets(m.Taille) : ""), !m.Firmware) { Width = P(588), Tag = m };
                     l.CheckedChanged += (s, e) => installer.Enabled = lignes.Any(x => x.Checked);
                     lignes.Add(l); gauche.Controls.Add(l);
                 }

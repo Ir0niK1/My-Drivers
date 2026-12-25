@@ -188,27 +188,26 @@ namespace MesPilotes
                         { g.FillEllipse(b1, x - 7, VY + 6, 14, 14); g.FillEllipse(b2, x - 2.2f, VY + 10.8f, 4.4f, 4.4f); }
 
                 double q = route - Math.Floor(route);
-                using (var stylo = new Pen(N(0x040D12, 0x28464C, jour), 7) { LineJoin = LineJoin.Round })
                 using (var lampe = new SolidBrush(N(0xFFE7C4, 0x28464C, jour * 1.4f)))
                 using (var att = new ImageAttributes())
                 {
                     att.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Max(0, 1 - jour * 1.4f) });
-                    for (int i = 13; i >= 0; i--)
+                    for (int i = 8; i >= (decalage > 0 ? 1 : 0); i--)
                     {
                         double z = 0.4 + (i + 1 - q);
                         float s = (float)(1 / z);
-                        var ici = g.Save();
-                        g.TranslateTransform(VX, VY); g.ScaleTransform(s, s);
+                        Func<float, float, PointF> k = (x, y) => new PointF(VX + x * s, VY + y * s);
                         using (var mat = new GraphicsPath())
+                        using (var stylo = new Pen(N(0x040D12, 0x28464C, jour), Math.Max(0.8f, 7 * s)) { LineJoin = LineJoin.Round })
                         {
-                            mat.AddLine(306, 150, 306, -240);
-                            mat.AddBezier(306, -240, 306, -256, 298, -264, 282, -264);
-                            mat.AddLine(282, -264, 240, -264);
+                            mat.AddLine(k(306, 150), k(306, -240));
+                            mat.AddBezier(k(306, -240), k(306, -256), k(298, -264), k(282, -264));
+                            mat.AddLine(k(282, -264), k(240, -264));
                             g.DrawPath(stylo, mat);
                         }
-                        if (jour < 0.7f) g.DrawImage(halo, new Rectangle(118, -382, 240, 240), 0, 0, 256, 256, GraphicsUnit.Pixel, att);
-                        g.FillEllipse(lampe, 218, -268, 40, 12);
-                        g.Restore(ici);
+                        PointF a = k(118, -382), c = k(218, -268);
+                        if (jour < 0.7f) g.DrawImage(halo, Rectangle.Round(new RectangleF(a.X, a.Y, 240 * s, 240 * s)), 0, 0, 256, 256, GraphicsUnit.Pixel, att);
+                        g.FillEllipse(lampe, c.X, c.Y, 40 * s, 12 * s);
                     }
                 }
                 g.Restore(avant);
