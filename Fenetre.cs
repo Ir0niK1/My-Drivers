@@ -294,7 +294,7 @@ namespace MesPilotes
                 jour = Math.Abs(jourVise - jour) <= pas ? jourVise : jour + Math.Sign(jourVise - jour) * pas;
             }
             bool bouge = montee != monteeVisee, fondu = apparition < 1;
-            if (bouge) { float pas = (float)dt / 0.72f; montee = Math.Abs(monteeVisee - montee) <= pas ? monteeVisee : montee + Math.Sign(monteeVisee - montee) * pas; }
+            if (bouge) { float pas = (float)dt / 0.75f; montee = Math.Abs(monteeVisee - montee) <= pas ? monteeVisee : montee + Math.Sign(monteeVisee - montee) * pas; }
             if (fondu) apparition = Math.Min(1, apparition + (float)dt / 0.45f);
             if (Anime) decor.Avancer((float)dt, (float)vitesse, jour);
             if (bouge && montee == monteeVisee) FinMontee();
@@ -334,7 +334,7 @@ namespace MesPilotes
         bool EnHaut(Bouton b) { return b == son || b == page || b == reduire || b == agrandir || b == fermer; }
 
         /// <summary>Départ doux, arrivée très douce.</summary>
-        static float Aller(float t) { return t <= 0 ? 0 : t >= 1 ? 1 : t < 0.32f ? 0.5f * (float)Math.Pow(t / 0.32, 2.2) * 0.62f : 1 - 0.69f * (float)Math.Pow((1 - t) / 0.68, 3.2); }
+        static float Aller(float t) { return t <= 0 ? 0 : t >= 1 ? 1 : t < 0.32f ? 0.5f * (float)Math.Pow(t / 0.32, 2.4) * 0.62f : 1 - 0.69f * (float)Math.Pow((1 - t) / 0.68, 2.4); }
 
         /// <summary>Dessine sur une couche transparente, posée ensuite sur la scène à chaque image.</summary>
         static Calque Couche(int l, int h, Action<Graphics> dessin)
@@ -819,7 +819,7 @@ namespace MesPilotes
             return Defile(P(Bord), (large > 0 ? large : Droite - P(Bord)) + P(Defileur.PlaceBarre));
         }
 
-        void Fermer() { ecran = null; depuisOptions = false; coches.Clear(); Descendre(); Rafraichir(); }
+        void Fermer() { ecran = null; depuisOptions = false; coches.Clear(); Descendre(); Placer(); Rafraichir(); }
 
         Bouton Lien(string texte, Action clic, Icone icone = Icone.Aucune)
         {
