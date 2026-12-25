@@ -14,7 +14,7 @@ namespace MesPilotes
 
     public class Composant
     {
-        public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "", Inf = "";
+        public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "", Inf = "", DeviceId = "";
         public DateTime? Date;
         public Etat Etat = Etat.Info;
         public List<string> Ids = new List<string>();
@@ -211,7 +211,7 @@ namespace MesPilotes
                 vus.Add(id);
                 var c = new Composant
                 {
-                    Nom = nom, Classe = classe, Inf = Txt(o, "InfName"), Fournisseur = four == "" ? Txt(o, "Manufacturer") : four,
+                    Nom = nom, Classe = classe, DeviceId = id, Inf = Txt(o, "InfName"), Fournisseur = four == "" ? Txt(o, "Manufacturer") : four,
                     Version = Txt(o, "DriverVersion"), Date = DateWmi(Txt(o, "DriverDate")),
                     Categorie = Categories.ContainsKey(classe) ? Categories[classe] : "Autre",
                     Etat = panne ? Etat.Probleme : Etat.Rien
@@ -590,14 +590,23 @@ namespace MesPilotes
         {
             if (m.Chipset) return Fabricants.Comparer(VersionChipsetAmd(), m.Version) >= 0;
             if (m.Source == "AMD") return Fabricants.Comparer(VersionAmd(), m.Version) >= 0;
-            var ids = new HashSet<string>(m.Ids, StringComparer.OrdinalIgnoreCase);
-            foreach (var o in Wmi("SELECT HardWareID, DriverVersion FROM Win32_PnPSignedDriver"))
+            return m.Appareils.Any(p =>
             {
-                if (!ids.Contains(Txt(o, "HardWareID"))) continue;
-                string v = Txt(o, "DriverVersion");
-                if (Fabricants.Comparer(m.Source == "NVIDIA" ? VersionNvidia(v) : v, m.Version) >= 0) return true;
+                string v = PiloteActuel(p.DeviceId)[0];
+                return v != "" && Fabricants.Comparer(m.Source == "NVIDIA" ? VersionNvidia(v) : v, m.Version) >= 0;
+            });
+        }
+
+        /// <summary>Version et fichier INF en place, lus dans le registre : WMI donne parfois l'ancien état juste après une installation.</summary>
+        public static string[] PiloteActuel(string deviceId)
+        {
+            try
+            {
+                using (var e = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + deviceId))
+                using (var c = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + e.GetValue("Driver")))
+                    return new[] { Convert.ToString(c.GetValue("DriverVersion")), Convert.ToString(c.GetValue("InfPath")) };
             }
-            return false;
+            catch (Exception) { return new[] { "", "" }; }
         }
 
         static string Hex(int h) { return "(0x" + h.ToString("X8") + ")"; }

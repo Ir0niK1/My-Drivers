@@ -222,10 +222,14 @@ static class Tests
 
     static Composant Lire(string id)
     {
-        using (var q = new System.Management.ManagementObjectSearcher("SELECT DeviceName, HardWareID, DriverVersion, DriverProviderName, InfName FROM Win32_PnPSignedDriver"))
-            foreach (System.Management.ManagementBaseObject o in q.Get())
-                if (id.Equals(Convert.ToString(o["HardWareID"]), StringComparison.OrdinalIgnoreCase))
-                    return new Composant { Categorie = "Chipset et carte mère", Classe = "SYSTEM", Nom = Convert.ToString(o["DeviceName"]), Fournisseur = Convert.ToString(o["DriverProviderName"]), Version = Convert.ToString(o["DriverVersion"]), Inf = Convert.ToString(o["InfName"]), Etat = Etat.Rien, Ids = new List<string> { id } };
+        using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\ROOT\SYSTEM"))
+            foreach (string n in k.GetSubKeyNames())
+                using (var a = k.OpenSubKey(n))
+                {
+                    if (!((a.GetValue("HardwareID") as string[]) ?? new string[0]).Contains(id)) continue;
+                    var v = Moteur.PiloteActuel(@"ROOT\SYSTEM\" + n);
+                    return new Composant { Categorie = "Chipset et carte mère", Classe = "SYSTEM", DeviceId = @"ROOT\SYSTEM\" + n, Nom = "Appareil de test", Fournisseur = "INTEL", Version = v[0], Inf = v[1], Etat = Etat.Rien, Ids = new List<string> { id } };
+                }
         return null;
     }
 
@@ -239,15 +243,13 @@ static class Tests
         var vieux = lignes.Where(l => l.Version == "10.1.46.3").ToList();
         var ancien = Fabricants.Choisir(vieux, new Composant { Etat = Etat.Probleme }, a);
         Console.WriteLine("ancien : " + (ancien == null ? "introuvable" : ancien.Titre + ", " + ancien.Produits));
-        var pose = new MajPilote { Source = "Catalogue Microsoft", Mode = ModeInstall.Cab, UpdateId = ancien.Id, Version = ancien.Version, Titre = "ancien", Domaines = Reseau.Microsoft, Ids = new List<string> { id }, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 } };
+        var pose = new MajPilote { Source = "Catalogue Microsoft", Mode = ModeInstall.Cab, UpdateId = ancien.Id, Version = ancien.Version, Titre = "ancien", Domaines = Reseau.Microsoft, Ids = new List<string> { id }, Appareils = new List<Composant> { Lire(id) }, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 } };
         var bilan = new List<ResultatMaj>();
         Moteur.Installer(new List<MajPilote> { pose }, bilan, (t, p) => { });
         var avant = Lire(id);
-        if (avant == null)
-        {
-            Fabricants.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c pnputil /enum-devices /class System /drivers | findstr /C:\"Appareil de test\" /C:\"7A06\" & powershell -c \"Get-CimInstance Win32_PnPEntity | ? Name -match 'test My' | fl *; Get-Content C:\\Windows\\INF\\setupapi.dev.log -Tail 130\"", true, 3);
-            V(false, "pose d'un vrai pilote : " + bilan[0].Erreur); return ko;
-        }
+        using (var q = new System.Management.ManagementObjectSearcher("SELECT DeviceID, HardWareID, DriverVersion, InfName FROM Win32_PnPSignedDriver"))
+            foreach (System.Management.ManagementBaseObject o in q.Get())
+                if (Convert.ToString(o["DeviceID"]).StartsWith(@"ROOT\SYSTEM", StringComparison.OrdinalIgnoreCase)) Console.WriteLine("WMI : " + o["DeviceID"] + " | " + o["HardWareID"] + " | " + o["DriverVersion"] + " | " + o["InfName"]);
         V(bilan[0].Ok && avant != null && avant.Version == "10.1.46.3", "pose d'un vrai pilote : " + bilan[0].Erreur + (avant == null ? "" : avant.Version + " " + avant.Inf));
 
         var b = new Analyse { Build = a.Build, VersionWindows = a.VersionWindows, Pilotes = new List<Composant> { avant } }; b.Composants = Moteur.Regrouper(b.Pilotes);
