@@ -205,9 +205,10 @@ namespace MesPilotes
 
         string Resume()
         {
-            int n = analyse.Mises.Count, p = analyse.Composants.Count(c => c.Etat == Etat.Probleme);
+            int f = analyse.Mises.Count(m => m.Firmware), n = analyse.Mises.Count - f, p = analyse.Composants.Count(c => c.Etat == Etat.Probleme);
             string s = n == 0 ? "Aucun pilote à installer." : n == 1 ? "1 pilote à installer." : n + " pilotes à installer.";
             if (n > 0) s += " Ferme tes jeux avant : l'écran, le son ou le réseau peuvent couper un instant. Installer vaut accord avec les licences des pilotes.";
+            if (f > 0) s += "\n" + f + (f > 1 ? " firmwares disponibles" : " firmware disponible") + ", à cocher toi-même dans « Choisir… ».";
             if (analyse.ErreurWindowsUpdate != "") s += "\n" + analyse.ErreurWindowsUpdate;
             foreach (var t in analyse.Avertissements) s += "\n" + t + ".";
             if (p > 0) s += p == 1 ? " 1 périphérique ne fonctionne pas correctement." : " " + p + " périphériques ne fonctionnent pas correctement.";
