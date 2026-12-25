@@ -61,7 +61,7 @@ namespace MesPilotes
         readonly float ech, large, haut, dy, VX;
         readonly Bitmap halo;
         readonly GraphicsPath planche = new GraphicsPath();
-        Bitmap fond;
+        Toile fond;
         int cleFond = -1;
 
         public Decor(float ech, int pixelsLarge, int pixelsHaut)
@@ -143,14 +143,14 @@ namespace MesPilotes
         }
 
         /// <summary>Tout ce qui ne bouge pas. Redessiné seulement quand la lumière change.</summary>
-        Bitmap Fond(float jour)
+        Toile Fond(float jour)
         {
             int cle = (int)Math.Round(jour * 60);
             if (cle == cleFond) return fond;
             cleFond = cle; jour = cle / 60f;
-            if (fond == null) fond = new Bitmap((int)Math.Ceiling(large * ech), (int)Math.Ceiling(haut * ech), PixelFormat.Format32bppPArgb);
-            Ciel(fond, jour);
-            using (var g = Graphics.FromImage(fond))
+            if (fond == null) fond = new Toile((int)Math.Round(large * ech), (int)Math.Round(haut * ech));
+            Ciel(fond.Image, jour);
+            using (var g = Graphics.FromImage(fond.Image))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.ScaleTransform(ech, ech); g.TranslateTransform(0, dy);
@@ -175,10 +175,15 @@ namespace MesPilotes
                     g.FillPolygon(b, new[] { P(VX - 3, VY), P(VX - 456, Bas), P(VX - 448, Bas), P(VX - 2.6f, VY) });
                     g.FillPolygon(b, new[] { P(VX + 3, VY), P(VX + 288, Bas), P(VX + 280, Bas), P(VX + 2.6f, VY) });
                 }
-                using (var b = new SolidBrush(Bord)) g.FillPath(b, planche);
-                using (var stylo = new Pen(Color.FromArgb(150, 208, 135, 72), 1.5f)) g.DrawBezier(stylo, 0, 486, large / 3, 462, large * 2 / 3, 462, large, 486);
+                Planche(g);
             }
             return fond;
+        }
+
+        void Planche(Graphics g)
+        {
+            using (var b = new SolidBrush(Bord)) g.FillPath(b, planche);
+            using (var stylo = new Pen(Color.FromArgb(255, 87, 63, 41), 1.5f)) g.DrawBezier(stylo, 0, 486, large / 3, 462, large * 2 / 3, 462, large, 486);
         }
 
         void Collines(Graphics g, Color c, PointF[] crete)
@@ -215,19 +220,15 @@ namespace MesPilotes
         static PointF P(float x, float y) { return new PointF(x, y); }
 
         /// <summary>Dessine la scène. route est la distance parcourue ; decalage remonte l'image (écran « Choisir »).</summary>
-        public void Dessiner(Graphics g, float jour, double route, float decalage)
+        public void Dessiner(Graphics g, Toile cible, float jour, double route, float decalage)
         {
             var depart = g.Save();
             float monte = decalage > 0 ? decalage + dy : 0;
             var f0 = Fond(jour);
-            // Le fond est opaque : une simple copie, sans mélange.
-            g.CompositingMode = CompositingMode.SourceCopy;
-            g.DrawImageUnscaled(f0, 0, -(int)Math.Round(monte * ech));
-            g.CompositingMode = CompositingMode.SourceOver;
+            cible.Copier(g, f0, (int)Math.Round(monte * ech));
             g.TranslateTransform(0, -(int)Math.Round(monte * ech));
             g.ScaleTransform(ech, ech); g.TranslateTransform(0, dy);
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-            g.SetClip(planche, CombineMode.Exclude);
             // Ligne centrale : même vitesse que les lampadaires, vue en perspective (taille = 1 / distance).
             double f = route / 0.8 - Math.Floor(route / 0.8);
             using (var b = new SolidBrush(Color.FromArgb(204, 242, 227, 200)))
@@ -267,6 +268,7 @@ namespace MesPilotes
                     g.FillEllipse(lampe, c.X, c.Y, 40 * s, 12 * s);
                 }
             }
+            Planche(g);   // les pieds des lampadaires passent derrière le tableau de bord
             g.Restore(depart);
         }
     }
@@ -284,8 +286,10 @@ namespace MesPilotes
         [StructLayout(LayoutKind.Sequential)]
         struct Entete { public int Taille, Largeur, Hauteur; public short Plans, Bits; public int Compression, Octets, PpmX, PpmY, Utiles, Importantes; }
 
+        [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")] static extern void Deplacer(IntPtr vers, IntPtr de, IntPtr octets);
+
         public readonly Bitmap Image;
-        IntPtr dc, section, avant;
+        IntPtr dc, section, avant, pixels;
 
         public Toile(int l, int h)
         {
@@ -294,10 +298,24 @@ namespace MesPilotes
                 var e = new Entete { Taille = 40, Largeur = l, Hauteur = -h, Plans = 1, Bits = 32 }; IntPtr bits;
                 dc = CreateCompatibleDC(IntPtr.Zero);
                 section = CreateDIBSection(dc, ref e, 0, out bits, IntPtr.Zero, 0);
-                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); return; }
+                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); pixels = bits; return; }
                 DeleteDC(dc); dc = IntPtr.Zero;
             }
             Image = new Bitmap(l, h, PixelFormat.Format32bppPArgb);
+        }
+
+        /// <summary>Recopie une autre image de même taille, remontée de quelques lignes, dans la partie que g redessine. Elle est opaque : aucun mélange à calculer.</summary>
+        public void Copier(Graphics g, Toile source, int remonte)
+        {
+            if (pixels == IntPtr.Zero || source.pixels == IntPtr.Zero)
+            {
+                g.CompositingMode = CompositingMode.SourceCopy; g.DrawImageUnscaled(source.Image, 0, -remonte); g.CompositingMode = CompositingMode.SourceOver;
+                return;
+            }
+            g.Flush(FlushIntention.Sync); GdiFlush();
+            var r = Rectangle.Intersect(Rectangle.Ceiling(g.VisibleClipBounds), new Rectangle(0, 0, Image.Width, Math.Min(Image.Height, source.Image.Height - remonte)));
+            long ligne = Image.Width * 4L;
+            for (int y = r.Top; y < r.Bottom; y++) Deplacer(new IntPtr(pixels.ToInt64() + y * ligne + r.Left * 4L), new IntPtr(source.pixels.ToInt64() + (y + remonte) * ligne + r.Left * 4L), new IntPtr(r.Width * 4L));
         }
 
         public void Montrer(Graphics g, Rectangle r)

@@ -297,7 +297,7 @@ namespace MesPilotes
             using (var g = Graphics.FromImage(trame))
             {
                 g.SetClip(zone);
-                decor.Dessiner(g, choix.Visible ? 0 : jour, route, choix.Visible ? 196 : 0);
+                decor.Dessiner(g, toile, choix.Visible ? 0 : jour, route, choix.Visible ? 196 : 0);
                 if (scene) goto Fini;   // le logo et les textes sont hors de la partie qui bouge
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias;
                 bool nuit = choix.Visible;
@@ -741,7 +741,7 @@ namespace MesPilotes
             int soucis = analyse.Sante.Count(c => c.Niveau == Niveau.Grave || c.Niveau == Niveau.Attention);
             var liste = Ecran(soucis == 0 ? L.T("Tout roule", "All good") : soucis == 1 ? L.T("1 point à regarder", "1 thing to look at") : soucis + L.T(" points à regarder", " things to look at"), L.T("My Drivers regarde, mais ne répare rien tout seul.", "My Drivers looks, but doesn't fix anything by itself."));
             liste.FlowDirection = FlowDirection.LeftToRight; liste.WrapContents = true;
-            int parLigne = liste.Width / ech > 1300 ? 3 : 2, large = (liste.Width - P(26)) / parLigne - P(14);
+            int parLigne = liste.Width / ech > 1080 ? 3 : 2, large = (liste.Width - P(26)) / parLigne - P(14);
             var cartes = analyse.Sante.Select(x =>
             {
                 var c = x;

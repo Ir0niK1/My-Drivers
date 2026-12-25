@@ -322,8 +322,8 @@ static class Tests
             float ech = Math.Min(1.8f, Math.Min(v[0] / 1040f, v[1] / 680f));
             using (var d = new Decor(ech, v[0], v[1])) using (var t = new Toile(v[0], v[1])) using (var g = System.Drawing.Graphics.FromImage(t.Image))
             {
-                for (int i = 0; i < 5; i++) { g.SetClip(d.Scene); d.Dessiner(g, 0, i * 0.03, 0); g.ResetClip(); }
-                var c = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 30; i++) { g.SetClip(d.Scene); d.Dessiner(g, 0, i * 0.03, 0); g.ResetClip(); }
+                for (int i = 0; i < 5; i++) { g.SetClip(d.Scene); d.Dessiner(g, t, 0, i * 0.03, 0); g.ResetClip(); }
+                var c = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 30; i++) { g.SetClip(d.Scene); d.Dessiner(g, t, 0, i * 0.03, 0); g.ResetClip(); }
                 Console.WriteLine("     décor " + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image"); 
                 V(!d.Scene.IsEmpty, "décor " + v[0] + " x " + v[1]);
             }
