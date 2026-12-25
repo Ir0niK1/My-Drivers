@@ -14,10 +14,11 @@ namespace MesPilotes
     public static class Logiciels
     {
         // Logiciels de tous les jours, mis à jour d'office. Les autres (outils de développement, bases de données...) sont à cocher.
+        // Epic Games Launcher n'y est pas : il se met à jour tout seul et refuse souvent la mise à jour de winget.
         static readonly string[] Courants =
         {
             "Google.Chrome", "Mozilla.Firefox", "Mozilla.Thunderbird", "Microsoft.Edge", "Brave.Brave", "Opera.Opera", "Opera.OperaGX", "Vivaldi.Vivaldi",
-            "Discord.Discord", "Valve.Steam", "EpicGames.EpicGamesLauncher", "ElectronicArts.EADesktop", "Ubisoft.Connect", "GOG.Galaxy", "Logitech.GHUB",
+            "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "Ubisoft.Connect", "GOG.Galaxy", "Logitech.GHUB",
             "VideoLAN.VLC", "OBSProject.OBSStudio", "Audacity.Audacity", "GIMP.GIMP", "7zip.7zip", "RARLab.WinRAR", "Notepad++.Notepad++",
             "Zoom.Zoom", "Telegram.TelegramDesktop", "OpenWhisperSystems.Signal", "Adobe.Acrobat.Reader", "TheDocumentFoundation.LibreOffice", "Microsoft.VCRedist"
         };
