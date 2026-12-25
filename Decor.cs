@@ -193,8 +193,7 @@ namespace MesPilotes
             pluie.Dessiner(vue, petite, pl, (lignes + 3) / 4, lignes);
 
             int bas = tout ? haut : Scene(m.Monte).Height;
-            var d = toile.Image.LockBits(new Rectangle(0, 0, large, bas), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
-            try
+            toile.Ecrire(bas, (debut, pasLigne) =>
             {
                 int bandes = Math.Max(1, Math.Min(16, bas / 32));
                 Parallel.For(0, bandes, b =>
@@ -203,11 +202,10 @@ namespace MesPilotes
                     for (int y = bas * b / bandes; y < bas * (b + 1) / bandes; y++)
                     {
                         Fenetre(y, ligne, m, sol, lampe);
-                        Marshal.Copy(ligne, 0, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), large);
+                        Marshal.Copy(ligne, 0, new IntPtr(debut.ToInt64() + (long)y * pasLigne), large);
                     }
                 });
-            }
-            finally { toile.Image.UnlockBits(d); }
+            });
         }
 
         /// <summary>Quand le tableau de bord monte, la vue remonte aussi : l'horizon et la ville restent dans la bande du haut.</summary>
@@ -319,7 +317,7 @@ namespace MesPilotes
         struct Entete { public int Taille, Largeur, Hauteur; public short Plans, Bits; public int Compression, Octets, PpmX, PpmY, Utiles, Importantes; }
 
         public readonly Bitmap Image;
-        IntPtr dc, section, avant;
+        IntPtr dc, section, avant, pixels;
 
         public Toile(int l, int h)
         {
@@ -328,10 +326,21 @@ namespace MesPilotes
                 var e = new Entete { Taille = 40, Largeur = l, Hauteur = -h, Plans = 1, Bits = 32 }; IntPtr bits;
                 dc = CreateCompatibleDC(IntPtr.Zero);
                 section = CreateDIBSection(dc, ref e, 0, out bits, IntPtr.Zero, 0);
-                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); return; }
+                if (section != IntPtr.Zero) { avant = SelectObject(dc, section); Image = new Bitmap(l, h, l * 4, PixelFormat.Format32bppPArgb, bits); pixels = bits; return; }
                 DeleteDC(dc); dc = IntPtr.Zero;
             }
             Image = new Bitmap(l, h, PixelFormat.Format32bppPArgb);
+        }
+
+        /// <summary>
+        /// Donne l'adresse des points à celui qui dessine. L'image n'est jamais verrouillée : pendant que le décor se calcule sur plusieurs cœurs,
+        /// Windows peut redessiner un bouton, qui lit cette image. Verrouillée, elle ferait échouer ce dessin et le bouton resterait barré d'une croix.
+        /// </summary>
+        public void Ecrire(int lignes, Action<IntPtr, int> dessin)
+        {
+            if (pixels != IntPtr.Zero) { GdiFlush(); dessin(pixels, Image.Width * 4); return; }
+            var d = Image.LockBits(new Rectangle(0, 0, Image.Width, lignes), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);   // Linux, pour les essais
+            try { dessin(d.Scan0, d.Stride); } finally { Image.UnlockBits(d); }
         }
 
         public void Montrer(Graphics g, Rectangle r)
@@ -346,7 +355,7 @@ namespace MesPilotes
         {
             Image.Dispose();
             if (dc == IntPtr.Zero) return;
-            SelectObject(dc, avant); DeleteObject(section); DeleteDC(dc); dc = IntPtr.Zero;
+            pixels = IntPtr.Zero; SelectObject(dc, avant); DeleteObject(section); DeleteDC(dc); dc = IntPtr.Zero;
         }
     }
 }

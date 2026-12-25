@@ -371,27 +371,44 @@ static class Tests
     /// </summary>
     static void Boutons()
     {
-        string bilan = ""; int images = 0;
+        string bilan = "", temoin = ""; int images = 0;
         var fil = new System.Threading.Thread(() =>
         {
             var tout = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var etat = typeof(System.Windows.Forms.Control).GetMethod("GetState", tout);
+            var avancer = typeof(Fenetre).GetMethod("Avancer", tout, null, new[] { typeof(double) }, null);
+            Func<Fenetre, string> barres = f => string.Join(", ", f.Controls.OfType<Bouton>().Where(b => (bool)etat.Invoke(b, new object[] { 0x400000 })).Select(b => b.AccessibleName));
+            // Un calcul qui traîne sur un autre cœur, pendant que les boutons demandent à être redessinés.
+            Action lent = () => { using (var fini = new System.Threading.ManualResetEvent(false)) { var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(60); fini.Set(); }); t.Start(); fini.WaitOne(); } };
             using (var f = new Fenetre(true))
             {
                 f.Show(); System.Windows.Forms.Application.DoEvents();
-                var avancer = typeof(Fenetre).GetMethod("Avancer", tout, null, new[] { typeof(double) }, null);
-                var etat = typeof(System.Windows.Forms.Control).GetMethod("GetState", tout);
-                var c = System.Diagnostics.Stopwatch.StartNew();
-                while (c.ElapsedMilliseconds < 9000 && bilan == "")
+                var toile = (Toile)typeof(Fenetre).GetField("toile", tout).GetValue(f);
+                for (int i = 0; i < 40; i++)
                 {
-                    foreach (System.Windows.Forms.Control b in f.Controls) if (b is Bouton) b.Invalidate();
-                    avancer.Invoke(f, new object[] { 0.03 }); images++;
+                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
+                    toile.Ecrire(100, (p, l) => lent());
+                }
+                bilan = barres(f);
+                for (; images < 100 && bilan == ""; images++)
+                {
+                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
+                    avancer.Invoke(f, new object[] { 0.03 });
                     if (images % 5 == 0) System.Windows.Forms.Application.DoEvents();
-                    foreach (System.Windows.Forms.Control b in f.Controls) if ((bool)etat.Invoke(b, new object[] { 0x400000 })) bilan += b.AccessibleName + " ; ";
+                    bilan = barres(f);
+                }
+                // Témoin : la même chose avec l'image verrouillée, comme dans la 2.7.
+                for (int i = 0; i < 40 && temoin == ""; i++)
+                {
+                    foreach (var b in f.Controls.OfType<Bouton>()) b.Invalidate();
+                    var d = toile.Image.LockBits(new System.Drawing.Rectangle(0, 0, 100, 100), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    try { lent(); } finally { toile.Image.UnlockBits(d); }
+                    temoin = barres(f);
                 }
             }
         });
         fil.SetApartmentState(System.Threading.ApartmentState.STA); fil.Start(); fil.Join();
-        if (bilan != "") Console.WriteLine("::error title=Boutons barres::" + bilan + "apres " + images + " images");
+        Console.WriteLine("::notice title=Boutons::nouvelle version [" + bilan + "], temoin 2.7 [" + temoin + "], " + images + " images");
         V(bilan == "" && images > 50, "boutons redessinés pendant le calcul du décor (" + images + " images)");
     }
 

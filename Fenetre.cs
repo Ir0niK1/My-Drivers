@@ -111,7 +111,7 @@ namespace MesPilotes
         string titre = "", texte = "", pied = "";
         List<Colonne> colonnes = new List<Colonne>();
         float progres = -1, jour = 0, jourVise = 0;
-        const double Allure = 27, Repos = Film.Repos;                      // en mètres (une image par mètre) ; l'arrêt se fait toujours au même endroit
+        const double Allure = 32, Repos = Film.Repos;                      // en mètres (une image par mètre) ; l'arrêt se fait toujours au même endroit
         double route = Repos, vitesse = 0, arret = -1, freinage = 1;       // vitesse : de 0 à 1
         bool roule;
         DateTime derniere = DateTime.Now;
@@ -132,6 +132,8 @@ namespace MesPilotes
         internal static bool ToujoursAnimer = false;                              // pour filmer l'application
         bool Anime { get { return !immobile && (ToujoursAnimer || SystemInformation.IsMenuAnimationEnabled); } }
         readonly List<Bouton> caches = new List<Bouton>();                 // boutons de l'accueil cachés par une page
+        DateTime dernierRegard = DateTime.Now;                             // la dernière fois que l'application était devant
+        float vent; bool enCours;
         bool immobile, aRefaire;                                           // immobile : pour les photos des écrans
         Font F(string famille, float taille) { return Polices.F(famille, taille * ech); }
 
@@ -176,7 +178,7 @@ namespace MesPilotes
 
             images.Tick += (s, e) => Avancer();
             Shown += (s, e) => { Activate(); if (demo || L.Reglage("Accueil") == "1") Lancer(); else Bienvenue(); };
-            Activated += (s, e) => Bouger();
+            Activated += (s, e) => { dernierRegard = DateTime.Now; Bouger(); };
             Resize += (s, e) => { if (WindowState != FormWindowState.Minimized && IsHandleCreated) { derniere = DateTime.Now; Rafraichir(); } };
             FormClosing += (s, e) =>
             {
@@ -264,17 +266,32 @@ namespace MesPilotes
 
         void Avancer()
         {
+            if (enCours) return;
             var t = DateTime.Now; double dt = Math.Min(0.1, (t - derniere).TotalSeconds); derniere = t;
-            if (WindowState != FormWindowState.Minimized) Avancer(dt);
+            if (ActiveForm != null || occupe) dernierRegard = t;
+            if (WindowState == FormWindowState.Minimized) return;
+            enCours = true;
+            try { Avancer(dt); } finally { enCours = false; }
         }
 
+        /// <summary>
+        /// La route défile sans fin, sauf au matin quand la voiture est arrivée. Après deux minutes passées dans une autre fenêtre,
+        /// elle s'arrête en douceur pour laisser le processeur tranquille, et repart dès qu'on revient.
+        /// </summary>
+        bool Avance { get { return jour <= 0 && (roule || (Anime && jourVise <= 0 && (DateTime.Now - dernierRegard).TotalMinutes < 2)); } }
+
         /// <summary>Plus rien ne bouge, à part la pluie.</summary>
-        bool Pose { get { return vitesse == 0 && !roule && jour == jourVise && montee == monteeVisee && apparition >= 1; } }
+        bool Pose { get { return vitesse == 0 && !Avance && jour == jourVise && montee == monteeVisee && apparition >= 1; } }
 
         /// <summary>Fait passer un petit moment : la voiture, la lumière, la pluie, la page qui monte ou descend.</summary>
         void Avancer(double dt)
         {
-            if (roule) { arret = -1; vitesse += (1 - vitesse) * Math.Min(1, dt * 1.3); route += vitesse * Allure * dt; }
+            if (Avance)
+            {
+                arret = -1; vitesse = vitesse > 0.985 ? 1 : vitesse + (1 - vitesse) * Math.Min(1, dt * 1.6);
+                // À pleine vitesse, exactement une image de la route à chaque fois : aucune n'est répétée ni sautée.
+                route = vitesse == 1 ? Math.Round(route) + 1 : route + vitesse * Allure * dt;
+            }
             else if (vitesse > 0)
             {
                 // On freine en douceur, pour s'arrêter toujours à la même image de la route.
@@ -296,13 +313,13 @@ namespace MesPilotes
             bool bouge = montee != monteeVisee, fondu = apparition < 1;
             if (bouge) { float pas = (float)dt / 0.75f; montee = Math.Abs(monteeVisee - montee) <= pas ? monteeVisee : montee + Math.Sign(monteeVisee - montee) * pas; }
             if (fondu) apparition = Math.Min(1, apparition + (float)dt / 0.45f);
-            if (Anime) decor.Avancer((float)dt, (float)vitesse, jour);
+            if (Anime) { vent += ((float)vitesse * (occupe ? 1 : 0.45f) - vent) * (float)Math.Min(1, dt * 2); decor.Avancer((float)dt, vent, jour); }
             if (bouge && montee == monteeVisee) FinMontee();
             Composer(!bouge && !fondu && !aRefaire);
             if (Pose && (!Anime || jour >= 1 || ActiveForm == null)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
         }
 
-        void Bouger() { derniere = DateTime.Now; if (Pose) images.Start(); }
+        void Bouger() { if (!images.Enabled) { derniere = DateTime.Now; images.Start(); } }
 
         /// <summary>Quelque chose a changé dans les textes : tout est redessiné.</summary>
         void Rafraichir()
