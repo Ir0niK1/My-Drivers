@@ -1,4 +1,4 @@
-# Mes Pilotes
+# My Drivers
 
 Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes en un clic.
 
@@ -24,9 +24,9 @@ Un pilote du fabricant passe avant celui de Windows Update. Les fabricants de ca
 
 ## Utilisation
 
-- `MesPilotes.exe` : l'application (droits administrateur nécessaires).
-- `MesPilotes.exe --demo` : données fictives, rien n'est installé.
-- `MesPilotes.exe --rapport fichier.txt` : analyse seule, sans fenêtre.
+- `MyDrivers.exe` : l'application (droits administrateur nécessaires).
+- `MyDrivers.exe --demo` : données fictives, rien n'est installé.
+- `MyDrivers.exe --rapport fichier.txt` : analyse seule, sans fenêtre.
 
 ## Fabriquer
 

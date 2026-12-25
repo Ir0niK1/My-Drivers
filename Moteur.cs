@@ -373,7 +373,7 @@ namespace MesPilotes
             try
             {
                 dynamic session = Creer("Microsoft.Update.Session");
-                session.ClientApplicationID = "MesPilotes";
+                session.ClientApplicationID = "MyDrivers";
                 dynamic chercheur = session.CreateUpdateSearcher();
                 var vus = new HashSet<string>();
                 const string b = "IsInstalled=0 and IsHidden=0 and Type='Driver'";
@@ -473,7 +473,7 @@ namespace MesPilotes
                 using (var c = new ManagementClass("\\\\.\\root\\default", "SystemRestore", null))
                 {
                     var p = c.GetMethodParameters("CreateRestorePoint");
-                    p["Description"] = "Avant Mes Pilotes";
+                    p["Description"] = "Avant My Drivers";
                     p["RestorePointType"] = 10;   // installation de pilote
                     p["EventType"] = 100;
                     var r = c.InvokeMethod("CreateRestorePoint", p, null);
@@ -502,7 +502,7 @@ namespace MesPilotes
                     {
                         if (m.Mode == ModeInstall.WindowsUpdate)
                         {
-                            if (session == null) { session = Creer("Microsoft.Update.Session"); session.ClientApplicationID = "MesPilotes"; }
+                            if (session == null) { session = Creer("Microsoft.Update.Session"); session.ClientApplicationID = "MyDrivers"; }
                             res.ARedemarrer = InstallerWindowsUpdate(session, m, avance);
                         }
                         else
@@ -590,7 +590,7 @@ namespace MesPilotes
         public static string Rapport(Analyse a)
         {
             var s = new StringBuilder();
-            s.AppendLine("Mes Pilotes, rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            s.AppendLine("My Drivers, rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
             s.AppendLine(a.Ordinateur); s.AppendLine(a.Windows); s.AppendLine();
             foreach (var c in a.Composants)
                 s.AppendLine(string.Join(" | ", new[] { c.Categorie, c.Nom, c.Version, TexteDate(c), TexteEtat(c) }.Where(x => !string.IsNullOrEmpty(x))));

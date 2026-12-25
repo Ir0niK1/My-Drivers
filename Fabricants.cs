@@ -23,7 +23,7 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MesPilotes/2.0";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.0";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };
@@ -508,7 +508,7 @@ namespace MesPilotes
         /// <summary>Dossier où seuls les administrateurs écrivent : personne ne peut échanger un fichier entre le contrôle et le lancement.</summary>
         public static string DossierProtege()
         {
-            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", "MesPilotes-" + Guid.NewGuid().ToString("N"));
+            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", "MyDrivers-" + Guid.NewGuid().ToString("N"));
             var s = new DirectorySecurity();
             s.SetAccessRuleProtection(true, false);
             foreach (var t in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid })

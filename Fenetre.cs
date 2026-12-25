@@ -8,8 +8,8 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Mes Pilotes")]
-[assembly: AssemblyProduct("Mes Pilotes")]
+[assembly: AssemblyTitle("My Drivers")]
+[assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Détecte les composants du PC et met à jour leurs pilotes")]
 [assembly: AssemblyVersion("2.0.0.0")]
 [assembly: AssemblyFileVersion("2.0.0.0")]
@@ -59,7 +59,7 @@ namespace MesPilotes
             this.demo = demo;
             using (var g = CreateGraphics()) ech = g.DpiX / 96f;
             AutoScaleMode = AutoScaleMode.None;
-            Text = "Mes Pilotes";
+            Text = "My Drivers";
             Font = new Font("Segoe UI", 10f);
             BackColor = Fond; ForeColor = Encre;
             var ecran = Screen.PrimaryScreen.WorkingArea;
@@ -81,7 +81,7 @@ namespace MesPilotes
             tete.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             for (int i = 0; i < 4; i++) tete.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var textes = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = new Padding(0) };
-            titre.Text = "Mes Pilotes"; titre.Font = new Font("Segoe UI Semibold", 18f); titre.AutoSize = true; titre.Margin = new Padding(0);
+            titre.Text = "My Drivers"; titre.Font = new Font("Segoe UI Semibold", 18f); titre.AutoSize = true; titre.Margin = new Padding(0);
             sousTitre.AutoSize = true; sousTitre.ForeColor = Gris; sousTitre.Margin = new Padding(P(2), 0, 0, 0);
             textes.Controls.Add(titre, 0, 0); textes.Controls.Add(sousTitre, 0, 1);
             tete.Controls.Add(textes, 0, 0);
@@ -330,7 +330,7 @@ namespace MesPilotes
         }
     }
 
-    /// <summary>Données fictives pour voir l'interface sans toucher au PC (MesPilotes.exe --demo).</summary>
+    /// <summary>Données fictives pour voir l'interface sans toucher au PC (MyDrivers.exe --demo).</summary>
     public static class Demo
     {
         public static Analyse Creer()
