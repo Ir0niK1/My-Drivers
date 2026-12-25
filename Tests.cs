@@ -154,6 +154,27 @@ static class Tests
         V(System.IO.Directory.GetAccessControl(d).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Count == 2, "dossier réservé aux administrateurs");
         System.IO.Directory.Delete(d);
         V(Fabricants.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c exit 5", false, 1) == 5, "code de retour d'un installateur");
+        // My Drivers se remplace pendant qu'il tourne
+        string ici = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "essai " + Guid.NewGuid().ToString("N")), cible = System.IO.Path.Combine(ici, "MyDrivers.exe"), neuf = System.IO.Path.Combine(ici, "neuf.exe");
+        System.IO.Directory.CreateDirectory(ici); System.IO.File.Copy("MyDrivers.exe", cible); System.IO.File.Copy("MyDrivers.exe", neuf);
+        using (var plus = System.IO.File.Open(neuf, System.IO.FileMode.Append)) plus.WriteByte(0);   // une « nouvelle » version, reconnaissable à sa taille
+        Func<string, string> sha = x => { using (var h = System.Security.Cryptography.SHA256.Create()) return string.Concat(h.ComputeHash(System.IO.File.ReadAllBytes(x)).Select(b => b.ToString("x2"))); };
+        long avant = new System.IO.FileInfo(cible).Length; string bonne = sha(neuf);
+        Veille.Controler(neuf, bonne, System.IO.File.ReadAllText("version.txt").Trim());
+        V(Refuse(() => Veille.Controler(neuf, sha(cible), "2.6.0")) && Refuse(() => Veille.Controler(neuf, bonne, "9.9.9")) && Refuse(() => Veille.Controler(neuf, "<html>", "2.6.0")), "nouvelle version abîmée ou mal numérotée refusée");
+        using (var vieux = System.Diagnostics.Process.Start(cible, "--demo"))
+        {
+            System.Threading.Thread.Sleep(3000);
+            V(Refuse(() => Veille.Remplacer(neuf, cible, new string('0', 64), "--demo")) && new System.IO.FileInfo(cible).Length == avant && !System.IO.File.Exists(cible + ".ancien"), "remplacement raté : l'ancienne version revient");
+            Veille.Remplacer(neuf, cible, bonne, "--demo --nouvelle");
+            V(!vieux.HasExited && new System.IO.FileInfo(cible).Length == avant + 1, "remplacement pendant que l'application tourne");
+            System.Threading.Thread.Sleep(3000); vieux.Kill(); vieux.WaitForExit();
+            for (int i = 0; i < 20 && System.IO.File.Exists(cible + ".ancien"); i++) System.Threading.Thread.Sleep(500);
+            var ouverts = System.Diagnostics.Process.GetProcessesByName("MyDrivers").Where(p => { try { return p.MainModule.FileName.Equals(cible, StringComparison.OrdinalIgnoreCase); } catch (Exception) { return false; } }).ToList();
+            V(ouverts.Count == 1 && !System.IO.File.Exists(cible + ".ancien"), "la nouvelle version s'ouvre et efface l'ancienne");
+            foreach (var p in ouverts) { p.Kill(); p.WaitForExit(); }
+        }
+        System.Threading.Thread.Sleep(500); try { System.IO.Directory.Delete(ici, true); } catch (Exception) { }
         try { V(Simple.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c exit 5", 1) == 5, "programme lancé avec les droits normaux"); }
         catch (InvalidOperationException e) { Console.WriteLine("saute : droits normaux, " + e.Message); }
         var a = Moteur.Detecter(x => { });

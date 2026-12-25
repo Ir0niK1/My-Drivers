@@ -8,6 +8,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Le programme, son empreinte et son numéro vont ensemble
+        shell: pwsh
+        run: |
+          if ((Get-FileHash MyDrivers.exe).Hash.ToLower() -ne (Get-Content empreinte.txt).Trim()) { throw 'empreinte.txt ne correspond pas : relancer build.sh' }
+          if ((Get-Item MyDrivers.exe).VersionInfo.FileVersion -ne ((Get-Content version.txt).Trim() + '.0')) { throw 'version.txt ne correspond pas' }
       - name: Fabriquer
         shell: cmd
         run: compiler.bat tests

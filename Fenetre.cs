@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Updates the drivers and apps of a Windows PC")]
-[assembly: AssemblyVersion("2.5.0.0")]
-[assembly: AssemblyFileVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyFileVersion("2.7.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -39,6 +39,7 @@ namespace MesPilotes
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Contains("--verifier") && !Veille.Verifier()) return;
             Veille.RafraichirCopie();
+            if (args.Contains("--nouvelle")) new Thread(() => Veille.Nettoyer(Application.ExecutablePath)) { IsBackground = true }.Start();
             int p = Array.IndexOf(args, "--captures");
             var f = new Fenetre(p >= 0 || args.Contains("--demo"));
             if (p >= 0 && p + 1 < args.Length) f.Captures(args[p + 1]);
@@ -129,8 +130,9 @@ namespace MesPilotes
         int Droite { get { return ClientSize.Width - P(Bord); } }
         int Sol { get { return (int)decor.Sol(0); } }                      // hauteur du tableau de bord
         int HautPage { get { return P(Decor.Haut + Decor.Galbe); } }       // où commence une page
-        internal static bool ToujoursAnimer;                               // pour filmer l'application
-        bool Anime { get { return ToujoursAnimer || SystemInformation.IsMenuAnimationEnabled; } }
+        internal static bool ToujoursAnimer = false;                              // pour filmer l'application
+        bool Anime { get { return !immobile && (ToujoursAnimer || SystemInformation.IsMenuAnimationEnabled); } }
+        bool immobile, aRefaire;                                           // immobile : pour les photos des écrans
         Font F(string famille, float taille) { return Polices.F(famille, taille * ech); }
 
         public Fenetre(bool demo)
@@ -297,7 +299,7 @@ namespace MesPilotes
             if (fondu) apparition = Math.Min(1, apparition + (float)dt / 0.45f);
             if (Anime) decor.Avancer((float)dt, (float)vitesse, jour);
             if (bouge && montee == monteeVisee) FinMontee();
-            Composer(!bouge && !fondu);
+            Composer(!bouge && !fondu && !aRefaire);
             if (Pose && (!Anime || jour >= 1 || !actif)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
         }
 
@@ -307,12 +309,13 @@ namespace MesPilotes
         void Rafraichir()
         {
             moment.Accueil = moment.Logo = null;
-            Composer(false);
+            if (images.Enabled) aRefaire = true; else Composer(false);   // sinon, à la prochaine image
         }
 
         /// <summary>Recompose la fenêtre. scene : seulement la partie où la route défile.</summary>
         void Composer(bool scene)
         {
+            if (!scene) aRefaire = false;
             if (moment.Logo == null) moment.Logo = Couche(P(377), P(89), g => { using (var b = new SolidBrush(Decor.Rose)) g.DrawString("My Drivers", F("Yellowtail", 34), b, P(Bord), P(13), StringFormat.GenericTypographic); });
             if (moment.Accueil == null) moment.Accueil = Couche(ClientSize.Width, ClientSize.Height, Textes);
             float m = Aller(montee);
@@ -523,7 +526,7 @@ namespace MesPilotes
         }
 
         void Sur(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch (InvalidOperationException) { } }
-        void Dire(string s) { Sur(() => { texte = s; moment.Accueil = null; Bouger(); }); }
+        void Dire(string s) { Sur(() => { texte = s; Rafraichir(); }); }
 
         void Occupe() { occupe = true; roule = true; jourVise = 0; pied = ""; progres = -1; }
         void Libre(float lumiere) { occupe = false; installationEnCours = false; roule = false; jourVise = lumiere; progres = -1; pied = ""; }
@@ -744,8 +747,8 @@ namespace MesPilotes
             depuisOptions = false; ecran = Options;
             var liste = Ecran("Options", "My Drivers " + Veille.Version);
             if (analyse != null && analyse.NouvelleVersion != "")
-                Rangee(liste, "My Drivers " + analyse.NouvelleVersion + L.T(" est sortie", " is out"), L.T("La page de téléchargement s'ouvre dans ton navigateur.", "The download page opens in your browser."), RoseClair,
-                    Lien(L.T("Télécharger", "Download"), () => Essayer(() => Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = "\"" + Veille.Telechargement + "\"" }))));
+                Rangee(liste, "My Drivers " + analyse.NouvelleVersion + L.T(" est sortie", " is out"), L.T("My Drivers la télécharge, prend la place de l'ancienne et se rouvre.", "My Drivers downloads it, replaces the old one and reopens."), RoseClair,
+                    Lien(L.T("Mettre à jour", "Update"), Renouveler));
             var mois = new Bascule(ech, !demo && Veille.Active()) { Enabled = !demo };
             mois.Click += (s, e) => { Essayer(() => { if (mois.Checked) Veille.Activer(); else Veille.Couper(); }); mois.Checked = Veille.Active(); };
             Rangee(liste, L.T("Chercher tout seul chaque mois", "Look by itself every month"), L.T("Windows te prévient s'il y a du nouveau. Rien ne s'installe sans toi.", "Windows tells you if there's anything new. Nothing is installed without you."), Clair, mois);
@@ -758,6 +761,25 @@ namespace MesPilotes
             if (Anciens().Count > 0) Rangee(liste, L.T("Revenir en arrière", "Go back"), L.T("Remettre un ancien pilote gardé sur ce PC.", "Restore an older driver kept on this PC."), Clair, Lien(L.T("Voir", "View"), () => { depuisOptions = true; EcranRetour(); }));
             if (demo || Historique.Lire().Count > 0) Rangee(liste, L.T("Historique", "History"), L.T("Tout ce que My Drivers a installé ou remis.", "Everything My Drivers has installed or restored."), Clair, Lien(L.T("Voir", "View"), () => { depuisOptions = true; EcranHistorique(); }));
             Monter();
+        }
+
+        void Renouveler()
+        {
+            string version = analyse.NouvelleVersion;
+            Fermer(); Occupe(); installationEnCours = true; colonnes = new List<Colonne>(); progres = 0;
+            Montrer(L.T("Je change\nde voiture", "Switching\ncars"), L.T("Téléchargement de My Drivers ", "Downloading My Drivers ") + version, null, null, null, null);
+            string echec = "";
+            EnFond(() =>
+            {
+                if (demo) { Thread.Sleep(2000); return; }
+                try { Veille.Renouveler(version, (r, t) => Sur(() => { if (t > 0) progres = (float)r / t; })); } catch (Exception e) { echec = Moteur.Message(e); }
+            }, () =>
+            {
+                Libre(0);
+                if (echec == "" && !demo) { Close(); return; }   // la nouvelle version est déjà ouverte
+                Accueil();
+                if (echec != "") Demander(L.T("My Drivers n'a pas changé", "My Drivers hasn't changed"), echec);
+            });
         }
 
         /// <summary>Un message, ou une question quand « non » est donné.</summary>
@@ -972,10 +994,10 @@ namespace MesPilotes
 
         public void Captures(string dossier)
         {
-            Directory.CreateDirectory(dossier);
+            Directory.CreateDirectory(dossier); immobile = true;
             var t0 = DateTime.Now; int etape = 0;
             var t = new System.Windows.Forms.Timer { Interval = 100 };
-            Action<string> photo = nom => { using (var b = new Bitmap(Width, Height)) { DrawToBitmap(b, new Rectangle(0, 0, Width, Height)); b.Save(Path.Combine(dossier, nom), System.Drawing.Imaging.ImageFormat.Png); } etape++; };
+            Action<string> photo = nom => { moment.Attendre = true; Composer(false); using (var b = new Bitmap(Width, Height)) { DrawToBitmap(b, new Rectangle(0, 0, Width, Height)); b.Save(Path.Combine(dossier, nom), System.Drawing.Imaging.ImageFormat.Png); } etape++; };
             t.Tick += (s, e) =>
             {
                 if ((DateTime.Now - t0).TotalSeconds > 60) Environment.Exit(3);

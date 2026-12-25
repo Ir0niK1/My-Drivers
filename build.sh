@@ -13,3 +13,5 @@ for f in Barlow-Regular Barlow-Medium Barlow-SemiBold Yellowtail-Regular; do OPT
 for f in route.mjpg matin.mjpg; do OPT="$OPT -resource:scene/$f,$f"; done
 $CSC $OPT -optimize+ -target:winexe -platform:anycpu -win32icon:app.ico -win32manifest:app.manifest -out:MyDrivers.exe $SRC
 $CSC $OPT -target:exe -main:Tests -out:Tests.exe $SRC Tests.cs
+# L'application contrôle cette empreinte avant de se remplacer.
+sha256sum MyDrivers.exe | cut -d" " -f1 > empreinte.txt

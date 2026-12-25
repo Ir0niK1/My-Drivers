@@ -57,7 +57,9 @@ Avant chaque mise à jour, le pilote en place est copié dans `C:\ProgramData\My
 
 « Options », puis « Chercher tout seul chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
 
-L'application compare aussi sa version à `version.txt` de la branche main. Cela ne marche que si le dépôt est public. À chaque sortie, changer ensemble `version.txt`, les deux numéros en haut de `Fenetre.cs` et `app.manifest`.
+L'application compare aussi sa version à `version.txt` de la branche main. Cela ne marche que si le dépôt est public. Le bouton « Mettre à jour » d'« Options » télécharge alors la nouvelle version, contrôle son empreinte (`empreinte.txt`) et son numéro, remplace l'ancienne et rouvre l'application. En cas de problème, l'ancienne reste en place.
+
+À chaque sortie, changer ensemble `version.txt`, les deux numéros en haut de `Fenetre.cs` et `app.manifest`, puis lancer `build.sh`, qui refait `MyDrivers.exe` et `empreinte.txt`.
 
 ## Utilisation
 
