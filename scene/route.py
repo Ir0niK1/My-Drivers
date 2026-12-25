@@ -1,7 +1,7 @@
 """Scène 3D de My Drivers : un boulevard mouillé, la nuit. Rendue avec Blender (pip install bpy==5.2.5).
 
-  python route.py sortie/ --images 0-89 --large 1600 --echantillons 24        la boucle de nuit
-  python route.py sortie/ --images 0 --matin                                  la même vue au petit matin
+  python route.py sortie/ --images 0-89 --large 1920 --echantillons 96 --gpu  la boucle de nuit
+  python route.py sortie/ --images 12,42,72 --matin                           les trois endroits où la voiture s'arrête, au petit matin
 
 Le décor se répète tous les PAS mètres : après IMAGES images, on retombe exactement sur la première.
 """
@@ -338,7 +338,7 @@ lot = []
 for m in a.images.split(","):
     d, _, f = m.partition("-"); lot += range(int(d), int(f or d) + 1)
 for im in lot:
-    f = os.path.join(os.path.abspath(a.sortie), ("matin" if MATIN else "%03d" % im) + ".exr")
+    f = os.path.join(os.path.abspath(a.sortie), ("matin-" if MATIN else "") + "%03d" % im + ".exr")
     if os.path.exists(f) and len(lot) > 1: continue
     t0 = time.time(); sc.frame_set(im); re.filepath = f[:-4] + "_encours.exr"; bpy.ops.render.render(write_still=True); os.replace(re.filepath, f)   # un arrêt en plein calcul ne laisse pas d'image abîmée
     print("IMAGE", im, "%.1f s" % (time.time() - t0), flush=True)
