@@ -12,7 +12,7 @@ PAS, IMAGES, BLOCS = 90.0, 90, 8
 p = argparse.ArgumentParser()
 p.add_argument("sortie"); p.add_argument("--images", default="0"); p.add_argument("--large", type=int, default=1920)
 p.add_argument("--echantillons", type=int, default=48); p.add_argument("--matin", action="store_true"); p.add_argument("--fils", type=int, default=0); p.add_argument("--gpu", action="store_true")
-a = p.parse_args()
+a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # « blender -b --python route.py -- sortie … »
 os.makedirs(a.sortie, exist_ok=True)
 MATIN = a.matin
 
@@ -323,7 +323,7 @@ for o, haut in ((cam, 1.42), (suite, 0)):
 
 re = sc.render; re.engine = "CYCLES"; re.resolution_x = a.large; re.resolution_y = int(a.large / 2.4); re.resolution_percentage = 100
 re.use_motion_blur = not MATIN; re.motion_blur_shutter = .55
-re.image_settings.file_format = "OPEN_EXR"; re.image_settings.color_mode = "RGB"; re.image_settings.color_depth = "16"
+re.image_settings.file_format = "OPEN_EXR"; re.image_settings.color_mode = "RGB"; re.image_settings.color_depth = "16"; re.image_settings.exr_codec = "DWAA"
 if a.fils: re.threads_mode = "FIXED"; re.threads = a.fils
 re.use_persistent_data = True
 cy = sc.cycles; cy.device = "CPU"; cy.samples = a.echantillons; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02; cy.use_denoising = True; cy.denoiser = "OPENIMAGEDENOISE"
