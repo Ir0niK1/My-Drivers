@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -100,11 +101,18 @@ namespace MesPilotes
             if (!Regex.IsMatch(m.UpdateId, @"^[A-Za-z0-9][\w+.\-]+$")) throw new InvalidOperationException(L.T("Logiciel inconnu.", "Unknown app."));
             string w = Winget(); if (w == "") throw new InvalidOperationException(L.T("winget est introuvable.", "winget is missing."));
             dire(L.T("Mise à jour du logiciel", "Updating the app"), 0.3);
-            int code; Lire(w, "upgrade --id " + m.UpdateId + " --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements", 30, out code);
+            string args = "upgrade --id " + m.UpdateId + " --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
+            int code; Lire(w, args, 30, out code);
+            // Installé pour une seule personne : winget refuse d'y toucher en administrateur. On recommence avec les droits normaux.
+            if ((uint)code == 0x8A15007D || (uint)code == 0x8A150056) try { code = Simple.Lancer(w, args, 30); } catch (InvalidOperationException) { }
             string erreur = Erreur(code);
-            if (erreur != "") throw new InvalidOperationException(erreur);
-            return Redemarrage(code);
+            if (erreur == "") return Redemarrage(code);
+            if (Inutile(code)) throw new Refus(erreur);
+            throw new InvalidOperationException(erreur);
         }
+
+        /// <summary>Réessayer la même version donnerait le même résultat.</summary>
+        public static bool Inutile(int code) { return new uint[] { 0x8A15002B, 0x8A15008E, 0x8A150010, 0x8A150113, 0x8A150114, 0x8A15010D, 0x8A15010E }.Contains((uint)code); }
 
         public static bool Redemarrage(int code) { return (uint)code == 0x8A150109 || (uint)code == 0x8A15010B; }
 
@@ -118,10 +126,59 @@ namespace MesPilotes
                 case 0x8A150105: return L.T("Il n'y a plus assez de place sur le disque.", "There isn't enough space on the drive.");
                 case 0x8A150107: return L.T("Pas de connexion Internet.", "No internet connection.");
                 case 0x8A15010A: return L.T("Redémarre le PC, puis réessaie.", "Restart the PC, then try again.");
+                case 0x8A150006: case 0x8A150115: return L.T("Son installateur a échoué. Ferme ce logiciel et ce qui s'en sert, puis réessaie.", "Its installer failed. Close this app and anything using it, then try again.");
+                case 0x8A15002B: return L.T("winget n'a pas de mise à jour qui convient à ce PC. Ouvre ce logiciel : il se met sans doute à jour tout seul.", "winget has no update that fits this PC. Open the app: it probably updates itself.");
+                case 0x8A15008E: case 0x8A150114: case 0x8A15010D: return L.T("La nouvelle version ne peut pas remplacer l'ancienne. Désinstalle-la, puis installe la nouvelle depuis le site officiel.", "The new version can't replace the old one. Uninstall it, then install the new one from the official site.");
+                case 0x8A15010E: return L.T("Une version plus récente est déjà installée.", "A newer version is already installed.");
+                case 0x8A150010: case 0x8A150113: return L.T("La nouvelle version ne fonctionne pas sur ce PC.", "The new version doesn't work on this PC.");
+                case 0x8A150104: case 0x8A150110: return L.T("Il manque un composant dont ce logiciel a besoin.", "A component this app needs is missing.");
+                case 0x8A150008: case 0x8A15002E: case 0x8A150086: return L.T("Le téléchargement a échoué. Réessaie plus tard.", "The download failed. Try again later.");
+                case 0x8A15010C: return L.T("L'installation a été annulée.", "The installation was cancelled.");
+                case 0x8A150111: return L.T("Un autre logiciel s'en sert. Ferme-le, puis réessaie.", "Another app is using it. Close it, then try again.");
+                case 0x8A15007D:
                 case 0x8A150056: return L.T("Ce logiciel refuse d'être mis à jour par une application administrateur. Mets-le à jour depuis son propre menu.", "This app refuses to be updated by an administrator app. Update it from its own menu.");
                 case 0x8A150011: return L.T("Le fichier téléchargé ne correspond pas à celui annoncé : il n'a pas été lancé.", "The downloaded file doesn't match the announced one: it was not run.");
-                default: return L.T("winget a renvoyé l'erreur 0x", "winget returned error 0x") + code.ToString("X8") + ".";
+                default: return L.T("La mise à jour a échoué. Essaie depuis le logiciel lui-même (code winget ", "The update failed. Try from the app itself (winget code ") + "0x" + code.ToString("X8") + ").";
             }
+        }
+    }
+
+    /// <summary>Lance un programme avec les droits normaux de la personne connectée, alors que My Drivers tourne en administrateur.</summary>
+    static class Simple
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Demarrage { public int Taille; public string R1, Bureau, Titre; public int X, Y, L, H, Xc, Yc, Rempli, Options; public short Voir, R2; public IntPtr R3, E, S, Er; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Infos { public IntPtr Processus, Fil; public int Id, IdFil; }
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr f, out int id);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int droits, bool heritage, int id);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern int WaitForSingleObject(IntPtr h, int ms);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int code);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int droits, out IntPtr jeton);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr jeton, int droits, IntPtr securite, int niveau, int type, out IntPtr copie);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CreateProcessWithTokenW(IntPtr jeton, int profil, string programme, StringBuilder ligne, int options, IntPtr environnement, string dossier, ref Demarrage d, out Infos i);
+
+        public static int Lancer(string programme, string arguments, int minutes)
+        {
+            // L'Explorateur tourne avec les droits normaux : on emprunte les siens.
+            int id; GetWindowThreadProcessId(GetShellWindow(), out id);
+            IntPtr p = id == 0 ? IntPtr.Zero : OpenProcess(0x400, false, id), jeton = IntPtr.Zero, copie = IntPtr.Zero;
+            try
+            {
+                if (p == IntPtr.Zero || !OpenProcessToken(p, 2, out jeton) || !DuplicateTokenEx(jeton, 0x18B, IntPtr.Zero, 2, 1, out copie)) throw new InvalidOperationException("Explorateur introuvable");
+                var d = new Demarrage(); d.Taille = Marshal.SizeOf(d); Infos i;
+                if (!CreateProcessWithTokenW(copie, 1, programme, new StringBuilder("\"" + programme + "\" " + arguments), 0x08000000, IntPtr.Zero, Environment.SystemDirectory, ref d, out i)) throw new InvalidOperationException("Lancement refusé");
+                try
+                {
+                    if (WaitForSingleObject(i.Processus, minutes * 60000) != 0) throw new TimeoutException(L.T("Pas de réponse après ", "No answer after ") + minutes + " minute(s).");
+                    int code; GetExitCodeProcess(i.Processus, out code); return code;
+                }
+                finally { CloseHandle(i.Processus); CloseHandle(i.Fil); }
+            }
+            finally { foreach (var h in new[] { p, jeton, copie }) if (h != IntPtr.Zero) CloseHandle(h); }
         }
     }
 }

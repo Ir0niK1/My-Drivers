@@ -1,0 +1,162 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MesPilotes
+{
+    /// <summary>Un cadre arrondi, à peine plus clair que la fenêtre, avec un trait de couleur à gauche s'il y a quelque chose à dire.</summary>
+    class Carte : Panel
+    {
+        public static readonly Color Fond = Color.FromArgb(17, 29, 34);
+        public Color Trait = Color.Empty;
+        protected readonly float ech;
+
+        public Carte(float ech)
+        {
+            this.ech = ech; BackColor = Decor.Bord;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(Decor.Bord); g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Bouton.Gelule(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 12 * ech))
+            using (var b = new SolidBrush(Fond)) using (var s = new Pen(Color.FromArgb(34, 52, 58))) { g.FillPath(b, p); g.DrawPath(s, p); }
+            if (Trait != Color.Empty)
+                using (var p = Bouton.Gelule(new RectangleF(7 * ech, 14 * ech, 3 * ech, Height - 28 * ech), 2 * ech)) using (var b = new SolidBrush(Trait)) g.FillPath(b, p);
+        }
+    }
+
+    /// <summary>Un point de santé, comme un cadran de tableau de bord.</summary>
+    class Cadran : Carte
+    {
+        const float Rond = 78, Marge = 18;
+        readonly Constat c; readonly Color teinte;
+
+        public Cadran(float ech, Constat c, Color teinte, int largeur, Bouton bouton) : base(ech)
+        {
+            this.c = c; this.teinte = teinte; Width = largeur; Margin = new Padding(0, 0, (int)(14 * ech), (int)(14 * ech));
+            AccessibleName = c.Titre + ". " + c.Texte; AccessibleRole = AccessibleRole.StaticText;
+            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b))
+            {
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                float h = Marge * ech + Titre(g) + 4 * ech + g.MeasureString(c.Texte, Polices.F("Barlow", 15 * ech), (int)LargeurTexte, StringFormat.GenericTypographic).Height + Marge * ech;
+                if (bouton != null) { bouton.BackColor = Fond; bouton.Location = new Point((int)XTexte, (int)(h - 8 * ech)); Controls.Add(bouton); h += bouton.Height + 4 * ech; }
+                Height = (int)Math.Max(h, (Rond + 2 * Marge) * ech);
+            }
+        }
+
+        float XTexte { get { return (Marge * 2 + Rond) * ech; } }
+        float LargeurTexte { get { return Width - XTexte - Marge * ech; } }
+        float Titre(Graphics g) { return g.MeasureString(c.Titre, Polices.F("Barlow SemiBold", 18 * ech), (int)LargeurTexte, StringFormat.GenericTypographic).Height; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics; g.TextRenderingHint = TextRenderingHint.AntiAlias;
+            float d = Rond * ech, x = Marge * ech, y = Marge * ech, trait = 5 * ech;
+            var r = new RectangleF(x + trait / 2, y + trait / 2, d - trait, d - trait);
+            bool mesure = c.Jauge >= 0;
+            using (var s = new Pen(Color.FromArgb(38, 58, 64), trait) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                if (mesure) g.DrawArc(s, r, 135, 270); else g.DrawEllipse(s, r);
+            if (mesure)
+            {
+                float a = 270 * (float)Math.Max(0.02, Math.Min(1, c.Jauge));
+                using (var s = new Pen(Color.FromArgb(50, teinte), trait * 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(s, r, 135, a);   // la lueur
+                using (var s = new Pen(teinte, trait) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(s, r, 135, a);
+                Centre(g, c.Valeur, "Barlow SemiBold", 20, x + d / 2, y + d / 2, Decor.Ivoire);
+            }
+            else
+            {
+                using (var s = new Pen(teinte, trait)) g.DrawEllipse(s, r);
+                if (c.Valeur != "") Centre(g, c.Valeur, "Barlow SemiBold", 26, x + d / 2, y + d / 2, teinte);
+                else if (c.Niveau != Niveau.Bon) Centre(g, c.Niveau == Niveau.Inconnu ? "?" : "!", "Barlow SemiBold", 30, x + d / 2, y + d / 2, teinte);
+                else using (var s = new Pen(teinte, 4 * ech) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(s, new[] { new PointF(x + d * .34f, y + d * .52f), new PointF(x + d * .46f, y + d * .64f), new PointF(x + d * .67f, y + d * .38f) });
+            }
+            float t = Titre(g);
+            using (var b = new SolidBrush(Decor.Ivoire)) g.DrawString(c.Titre, Polices.F("Barlow SemiBold", 18 * ech), b, new RectangleF(XTexte, Marge * ech, LargeurTexte, t + 2), StringFormat.GenericTypographic);
+            using (var b = new SolidBrush(Color.FromArgb(195, 208, 207))) g.DrawString(c.Texte, Polices.F("Barlow", 15 * ech), b, new RectangleF(XTexte, Marge * ech + t + 4 * ech, LargeurTexte, Height), StringFormat.GenericTypographic);
+        }
+
+        void Centre(Graphics g, string s, string police, float taille, float x, float y, Color teinte)
+        {
+            using (var f = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (var b = new SolidBrush(teinte)) g.DrawString(s, Polices.F(police, taille * ech), b, x, y, f);
+        }
+    }
+
+    /// <summary>Interrupteur : allumé comme un phare, ou éteint.</summary>
+    class Bascule : CheckBox
+    {
+        readonly float ech;
+        public Bascule(float ech, bool oui)
+        {
+            this.ech = ech; Checked = oui; AutoSize = false; Size = new Size((int)(58 * ech), (int)(44 * ech)); Cursor = Cursors.Hand; BackColor = Carte.Fond; Text = "";
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+            float l = 50 * ech, h = 28 * ech, x = (Width - l) / 2, y = (Height - h) / 2; int o = Enabled ? 255 : 90;
+            using (var p = Bouton.Gelule(new RectangleF(x, y, l, h), h))
+            {
+                using (var b = new SolidBrush(Color.FromArgb(o, Checked ? Decor.Rose : Color.FromArgb(46, 66, 72)))) g.FillPath(b, p);
+                if (Focused && ShowFocusCues) using (var s = new Pen(Color.FromArgb(255, 217, 160), 2 * ech)) g.DrawPath(s, p);
+            }
+            float d = h - 8 * ech;
+            using (var b = new SolidBrush(Color.FromArgb(o, Checked ? Color.FromArgb(28, 5, 16) : Color.FromArgb(159, 176, 179)))) g.FillEllipse(b, Checked ? x + l - d - 4 * ech : x + 4 * ech, y + 4 * ech, d, d);
+        }
+    }
+
+    /// <summary>Message ou question, dans le style de l'application au lieu de la boîte grise de Windows.</summary>
+    class Boite : Form
+    {
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr h, int attribut, ref int valeur, int taille);
+
+        /// <summary>Vrai si la personne a choisi oui. Sans « non », c'est un simple message.</summary>
+        public static bool Montrer(Form parent, float ech, string titre, string texte, string oui, string non)
+        {
+            using (var b = new Boite(ech, titre, texte, oui, non)) return b.ShowDialog(parent) == DialogResult.Yes;
+        }
+
+        public Boite(float ech, string titre, string texte, string oui, string non)
+        {
+            Func<float, int> P = x => (int)Math.Round(x * ech);
+            AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Carte.Fond; Text = titre; AccessibleDescription = texte;
+            SetStyle(ControlStyles.ResizeRedraw, true); DoubleBuffered = true;
+            int large = P(520);
+            Func<string, string, float, Color, Label> mots = (s, police, taille, c) => new Label { Text = s, Font = Polices.F(police, taille * ech), ForeColor = c, BackColor = Carte.Fond, AutoSize = true, MaximumSize = new Size(large - P(84), 0), UseMnemonic = false, UseCompatibleTextRendering = true, Margin = new Padding(0) };
+            var t = mots(titre, "Barlow Medium", 28, Decor.Ivoire); t.Location = new Point(P(32), P(26)); Controls.Add(t);
+            var m = mots(texte.Replace("\r", ""), "Barlow", 17, Color.FromArgb(195, 208, 207));
+            int haut = Math.Min(m.PreferredHeight + P(4), P(340));
+            var zone = new Panel { Bounds = new Rectangle(P(32), P(26) + t.PreferredHeight + P(12), large - P(56), haut), AutoScroll = true, BackColor = Carte.Fond }; zone.Controls.Add(m); Controls.Add(zone);
+            var b1 = new Bouton(ech, Bouton.Genre.Plein, oui) { BackColor = Carte.Fond, DialogResult = DialogResult.Yes };
+            ClientSize = new Size(large, zone.Bottom + P(24) + b1.Height - 2 * b1.Marge + P(28));
+            int y = zone.Bottom + P(24);
+            b1.Location = new Point(large - P(32) + b1.Marge - b1.Width, y - b1.Marge); Controls.Add(b1); AcceptButton = b1; CancelButton = b1;
+            if (non != null)
+            {
+                var b2 = new Bouton(ech, Bouton.Genre.Contour, non) { BackColor = Carte.Fond, ForeColor = Decor.Ivoire, DialogResult = DialogResult.No };
+                b2.Location = new Point(b1.Left + b1.Marge - P(12) - b2.Width, y + P(5)); Controls.Add(b2); CancelButton = b2; AcceptButton = b2; ActiveControl = b2;   // Entrée ne doit pas lancer une action par surprise
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try { int rond = 2; DwmSetWindowAttribute(Handle, 33, ref rond, 4); } catch (Exception) { }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (var s = new Pen(Color.FromArgb(60, 208, 135, 72))) e.Graphics.DrawRectangle(s, 0, 0, Width - 1, Height - 1);
+        }
+    }
+}

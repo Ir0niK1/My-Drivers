@@ -23,7 +23,7 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.4";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.5";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };
@@ -38,6 +38,8 @@ namespace MesPilotes
             if (!Uri.TryCreate(url, UriKind.Absolute, out u) || u.Scheme != "https") return false;
             return domaines.Any(d => u.Host.Equals(d, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
         }
+
+        static Reseau() { ServicePointManager.DefaultConnectionLimit = 8; }   // deux seulement par serveur, sinon
 
         static HttpWebResponse Repondre(string url, string[] domaines, string corps, string referer)
         {
@@ -370,7 +372,9 @@ namespace MesPilotes
         public static string ArgumentsIntel(string url, string options)
         {
             string f = url.Substring(url.LastIndexOf('/') + 1);
-            if (Regex.IsMatch(f, "^(WiFi|BT)", RegexOptions.IgnoreCase)) return "-q -s";
+            if (Regex.IsMatch(f, "^WiFi", RegexOptions.IgnoreCase)) return "-q -s";
+            // Le paquet Bluetooth a ses propres options : il refuse « -q -s » et redémarrerait le PC sans « /norestart ».
+            if (Regex.IsMatch(f, "^BT", RegexOptions.IgnoreCase)) return "/quiet /norestart";
             // Les options viennent du serveur : on n'accepte que des commutateurs simples.
             options = Regex.IsMatch(options ?? "", @"^[A-Za-z\- ]*$") ? (options ?? "").Trim() : "";
             return Regex.IsMatch(options, @"(^| )-s( |$)") ? options : ("-s " + options).Trim();
@@ -485,6 +489,9 @@ namespace MesPilotes
                     Ids = Precis(p.Ids), Domaines = Reseau.Microsoft, Mode = ModeInstall.Cab, CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641 }
                 });
             }
+            // Deux lignes de la même version sont souvent le même fichier : son adresse le dira.
+            foreach (var m in a.Mises.Where(m => m.Mode == ModeInstall.Cab && a.Mises.Any(x => x != m && x.Mode == ModeInstall.Cab && x.Version == m.Version)))
+                try { LireLien(Reseau.Texte(Catalogue + "DownloadDialog.aspx", Reseau.Microsoft, DemandeLien(m.UpdateId)), m); } catch (Exception) { }   // relu au téléchargement
         }
 
         public static string DemandeLien(string id)
@@ -564,43 +571,51 @@ namespace MesPilotes
 
         static string Systeme(string exe) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), exe); }
 
-        /// <summary>Renvoie vrai si un redémarrage est nécessaire. Lève une exception en cas d'échec.</summary>
-        public static bool Installer(MajPilote m, string dossier, Action<string, double> dire)
+        /// <summary>Télécharge dans son propre sous-dossier et rend le chemin du fichier.</summary>
+        public static string Telecharger(MajPilote m, string dossier, Action<long, long> avance)
         {
             if (m.Mode == ModeInstall.Cab && m.Url == "")
                 LireLien(Reseau.Texte(Catalogue + "DownloadDialog.aspx", Reseau.Microsoft, DemandeLien(m.UpdateId)), m);
             string sous = Path.Combine(dossier, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(sous);
             try
             {
+                avance(0, 0);
                 string f = Path.Combine(sous, m.Mode == ModeInstall.Cab ? "pilote.cab" : m.Mode == ModeInstall.Zip ? "pilote.zip" : NomFichier(m.Url));
-                dire(L.T("Téléchargement", "Downloading"), 0);
-                Reseau.Fichier(m.Url, m.Domaines, m.Referer, f, (r, t) => dire(L.T("Téléchargement (", "Downloading (") + Moteur.Octets(r) + (t > 0 ? L.T(" sur ", " of ") + Moteur.Octets(t) : "") + ")", t > 0 ? 0.6 * r / t : 0.3));
-                dire(L.T("Vérification", "Checking"), 0.6);
-                if (m.Empreinte != "" && !EmpreinteOk(f, m.Empreinte)) throw new InvalidOperationException(L.T("Le fichier téléchargé est abîmé ou modifié : il n'a pas été lancé.", "The downloaded file is damaged or modified: it was not run."));
-
-                int code;
-                if (m.Mode == ModeInstall.Cab || m.Mode == ModeInstall.Zip)
-                {
-                    string x = Path.Combine(sous, "x"); Directory.CreateDirectory(x);
-                    dire(L.T("Installation", "Installing"), 0.7);
-                    if (m.Mode == ModeInstall.Zip) Deballer(f, x);
-                    else if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException(L.T("Archive illisible.", "Unreadable archive."));
-                    // pnputil refuse les pilotes non signés et garde l'ancien s'il convient mieux.
-                    code = Lancer(Systeme("pnputil.exe"), "/add-driver \"" + Path.Combine(x, "*.inf") + "\" /subdirs /install", false, 20);
-                    if (code == 259 && m.Mode == ModeInstall.Zip) return false;   // plusieurs pilotes dans l'archive : c'est la version relue qui compte
-                    if (code == 259) throw new InvalidOperationException(L.T("Windows a gardé le pilote actuel, qui convient mieux.", "Windows kept the current driver, which fits better."));
-                }
-                else
-                {
-                    Signature.Exiger(f, m.Editeur);
-                    dire(m.Mode == ModeInstall.Fenetre ? L.T("Suis la fenêtre du fabricant", "Follow the manufacturer's window") : L.T("Installation (l'écran peut clignoter)", "Installing (the screen may flicker)"), 0.7);
-                    code = Lancer(f, m.Arguments, m.Mode == ModeInstall.Fenetre, m.Mode == ModeInstall.Fenetre ? 120 : 45);
-                }
-                if (m.CodesRedemarrage.Contains(code)) return true;
-                if (!m.CodesOk.Contains(code)) throw new InvalidOperationException(L.T("L'installateur a renvoyé l'erreur ", "The installer returned error ") + code + ".");
-                return false;
+                Reseau.Fichier(m.Url, m.Domaines, m.Referer, f, avance);
+                return f;
             }
-            finally { try { Directory.Delete(sous, true); } catch (Exception) { } }
+            catch (Exception) { try { Directory.Delete(sous, true); } catch (Exception) { } throw; }
+        }
+
+        /// <summary>Contrôle puis installe un fichier téléchargé. Renvoie vrai si un redémarrage est nécessaire.</summary>
+        public static bool Poser(MajPilote m, string f, Action<string, double> dire)
+        {
+            string sous = Path.GetDirectoryName(f);
+            dire(L.T("Vérification", "Checking"), 0.6);
+            if (m.Empreinte != "" && !EmpreinteOk(f, m.Empreinte)) throw new InvalidOperationException(L.T("Le fichier téléchargé est abîmé ou modifié : il n'a pas été lancé.", "The downloaded file is damaged or modified: it was not run."));
+
+            int code;
+            if (m.Mode == ModeInstall.Cab || m.Mode == ModeInstall.Zip)
+            {
+                string x = Path.Combine(sous, "x"); Directory.CreateDirectory(x);
+                dire(L.T("Installation", "Installing"), 0.7);
+                if (m.Mode == ModeInstall.Zip) Deballer(f, x);
+                else if (Lancer(Systeme("expand.exe"), "-F:* \"" + f + "\" \"" + x + "\"", false, 10) != 0) throw new InvalidOperationException(L.T("Archive illisible.", "Unreadable archive."));
+                // pnputil refuse les pilotes non signés et garde l'ancien s'il convient mieux.
+                code = Lancer(Systeme("pnputil.exe"), "/add-driver \"" + Path.Combine(x, "*.inf") + "\" /subdirs /install", false, 20);
+                if (code == 259 && m.Mode == ModeInstall.Zip) return false;   // plusieurs pilotes dans l'archive : c'est la version relue qui compte
+                if (code == 259 && Moteur.VersionPosee(m)) return false;   // déjà posé, par un autre fichier du même lot
+                if (code == 259) throw new Refus(L.T("Windows garde le pilote actuel, qui convient mieux. Il n'y a rien à faire.", "Windows keeps the current driver, which fits better. Nothing to do."));
+            }
+            else
+            {
+                Signature.Exiger(f, m.Editeur);
+                dire(m.Mode == ModeInstall.Fenetre ? L.T("Suis la fenêtre du fabricant", "Follow the manufacturer's window") : L.T("Installation (l'écran peut clignoter)", "Installing (the screen may flicker)"), 0.7);
+                code = Lancer(f, m.Arguments, m.Mode == ModeInstall.Fenetre, m.Mode == ModeInstall.Fenetre ? 120 : 45);
+            }
+            if (m.CodesRedemarrage.Contains(code)) return true;
+            if (!m.CodesOk.Contains(code)) throw new InvalidOperationException(L.T("L'installateur a renvoyé l'erreur ", "The installer returned error ") + code + ".");
+            return false;
         }
 
         /// <summary>Sort l'archive sans jamais écrire hors du dossier prévu.</summary>

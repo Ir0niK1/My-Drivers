@@ -69,7 +69,7 @@ namespace MesPilotes
         }
     }
 
-    public class Evenement { public string Date = "", Nom = "", Source = "", Avant = "", Apres = "", Resultat = ""; public bool Ok; }
+    public class Evenement { public string Date = "", Nom = "", Source = "", Avant = "", Apres = "", Resultat = "", Cle = "", Raison = ""; public bool Ok, Definitif; }
 
     /// <summary>Tout ce que l'application a installé ou remis.</summary>
     public static class Historique
@@ -95,7 +95,7 @@ namespace MesPilotes
 
         public static string Phrase(Evenement e)
         {
-            string v = e.Apres == "" ? "" : e.Avant == "" ? "version " + e.Apres : e.Avant + L.T(" vers ", " to ") + e.Apres;
+            string v = e.Apres == "" ? "" : e.Avant == "" || e.Avant.StartsWith("<") ? "version " + e.Apres : e.Avant + L.T(" vers ", " to ") + e.Apres;
             return string.Join(", ", new[] { e.Date, v, e.Resultat }.Where(x => x != ""));
         }
     }
@@ -108,7 +108,7 @@ namespace MesPilotes
         {
             var ids = c.Membres.Select(m => m.DeviceId).Concat(new[] { c.DeviceId });
             if (ids.Any(i => i.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))) return L.T("Appareil Bluetooth", "Bluetooth device");
-            return ids.Any(i => i.StartsWith("SWD\\", StringComparison.OrdinalIgnoreCase)) ? L.T("Appareil connecté", "Connected device") : c.Nom;
+            return ids.Any(i => Regex.IsMatch(i, @"^SWD\\(DAF|WPDBUSENUM|PRINTENUM|MMDEVAPI)", RegexOptions.IgnoreCase)) ? L.T("Appareil connecté", "Connected device") : c.Nom;
         }
 
         public static string Nettoyer(string s, string utilisateur, string machine, string profil)

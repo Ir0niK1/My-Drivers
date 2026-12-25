@@ -14,7 +14,8 @@ namespace MesPilotes
     /// <summary>Un point du bilan de santé, avec ce qu'il faut faire.</summary>
     public class Constat
     {
-        public string Titre = "", Texte = "";
+        public string Titre = "", Texte = "", Valeur = "";   // Valeur : ce que montre le cadran
+        public double Jauge = -1;                               // de 0 à 1, -1 sans mesure
         public Niveau Niveau = Niveau.Bon;
         public Outil Outil;
     }
@@ -80,7 +81,15 @@ namespace MesPilotes
                 r.Add(Disque(L.T("Un des disques du PC", "One of the PC's drives"), 0, -1, 0, true));
         }
 
+        static Constat Mesure(Constat c, double jauge, string valeur) { c.Jauge = jauge; c.Valeur = valeur; return c; }
+
         public static Constat Place(string lettre, long libre, long total, bool systeme)
+        {
+            double pris = 1 - (double)libre / total;
+            return Mesure(Place_(lettre, libre, total, systeme), pris, (pris * 100).ToString("0") + " %");
+        }
+
+        static Constat Place_(string lettre, long libre, long total, bool systeme)
         {
             string t = lettre + " " + Moteur.Octets(libre) + L.T(" libres sur ", " free of ") + Moteur.Octets(total) + ".";
             const long Go = 1L << 30;
@@ -121,10 +130,10 @@ namespace MesPilotes
             if (codes.Count > 0)
                 return new Constat
                 {
-                    Titre = codes.Count == 1 ? L.T("1 écran bleu récent", "1 recent blue screen") : codes.Count + L.T(" écrans bleus récents", " recent blue screens"), Niveau = codes.Count > 2 ? Niveau.Grave : Niveau.Attention,
+                    Valeur = codes.Count.ToString(), Titre = codes.Count == 1 ? L.T("1 écran bleu récent", "1 recent blue screen") : codes.Count + L.T(" écrans bleus récents", " recent blue screens"), Niveau = codes.Count > 2 ? Niveau.Grave : Niveau.Attention,
                     Texte = (dernier.HasValue ? L.T("Le dernier date du ", "The last one was on ") + L.Jour(dernier.Value) + ". " : "") + Explication(codes[0]) + (codes[0] == "" ? "" : " (code " + codes[0] + ")")
                 };
-            if (coupures > 1) return new Constat { Titre = coupures + L.T(" arrêts brutaux récents", " recent sudden shutdowns"), Texte = L.T("Le PC s'est éteint sans prévenir en ", "The PC turned off without warning within ") + Jours + L.T(" jours : coupure de courant, bouton maintenu, surchauffe ou alimentation.", " days: power cut, power button held down, overheating or power supply."), Niveau = Niveau.Attention };
+            if (coupures > 1) return new Constat { Valeur = coupures.ToString(), Titre = coupures + L.T(" arrêts brutaux récents", " recent sudden shutdowns"), Texte = L.T("Le PC s'est éteint sans prévenir en ", "The PC turned off without warning within ") + Jours + L.T(" jours : coupure de courant, bouton maintenu, surchauffe ou alimentation.", " days: power cut, power button held down, overheating or power supply."), Niveau = Niveau.Attention };
             return new Constat { Titre = L.T("Aucun écran bleu", "No blue screens"), Texte = L.T("Rien depuis ", "Nothing in the last ") + Jours + L.T(" jours dans le journal de Windows.", " days in the Windows log.") };
         }
 
@@ -154,7 +163,7 @@ namespace MesPilotes
         public static Constat Chaleur(string quoi, double degres, double limite)
         {
             string t = quoi + L.T(" : ", ": ") + degres.ToString("0") + " °C.";
-            return degres >= limite ? new Constat { Titre = L.T("Ça chauffe", "Running hot"), Texte = t + L.T(" Dépoussière le PC et dégage ses aérations.", " Dust the PC and clear its air vents."), Niveau = Niveau.Attention } : new Constat { Titre = L.T("Température normale", "Normal temperature"), Texte = t };
+            return Mesure(degres >= limite ? new Constat { Titre = L.T("Ça chauffe", "Running hot"), Texte = t + L.T(" Dépoussière le PC et dégage ses aérations.", " Dust the PC and clear its air vents."), Niveau = Niveau.Attention } : new Constat { Titre = L.T("Température normale", "Normal temperature"), Texte = t }, degres / 100, degres.ToString("0") + "°");
         }
 
         static void Temperatures(List<Constat> r)
@@ -179,6 +188,12 @@ namespace MesPilotes
 
         public static Constat Ram(double totalKo, double libreKo)
         {
+            double pris = 1 - libreKo / totalKo;
+            return Mesure(Ram_(totalKo, libreKo), pris, (pris * 100).ToString("0") + " %");
+        }
+
+        static Constat Ram_(double totalKo, double libreKo)
+        {
             double go = totalKo / 1048576; int pris = (int)Math.Round(100 - 100 * libreKo / totalKo);
             string t = pris + L.T(" % utilisés sur ", "% used of ") + go.ToString("0") + L.T(" Go.", " GB.");
             if (go < 7) return new Constat { Titre = L.T("Peu de mémoire", "Low memory"), Texte = t + L.T(" Avec moins de 8 Go, Windows rame vite. En ajouter aide souvent plus que tout le reste.", " With less than 8 GB, Windows slows down quickly. Adding more often helps more than anything else."), Niveau = Niveau.Attention };
@@ -195,8 +210,8 @@ namespace MesPilotes
         public static Constat Pile(double neuve, double pleine)
         {
             int p = (int)Math.Min(100, Math.Round(100 * pleine / neuve));
-            return p < 60 ? new Constat { Titre = L.T("Batterie usée", "Worn battery"), Texte = L.T("Elle ne garde plus que ", "It only holds ") + p + L.T(" % de sa capacité d'origine. La remplacer rendra de l'autonomie.", "% of its original capacity. Replacing it will bring back battery life."), Niveau = Niveau.Attention }
-                : new Constat { Titre = L.T("Batterie en bon état", "Battery in good condition"), Texte = L.T("Elle garde ", "It holds ") + p + L.T(" % de sa capacité d'origine.", "% of its original capacity.") };
+            return Mesure(p < 60 ? new Constat { Titre = L.T("Batterie usée", "Worn battery"), Texte = L.T("Elle ne garde plus que ", "It only holds ") + p + L.T(" % de sa capacité d'origine. La remplacer rendra de l'autonomie.", "% of its original capacity. Replacing it will bring back battery life."), Niveau = Niveau.Attention }
+                : new Constat { Titre = L.T("Batterie en bon état", "Battery in good condition"), Texte = L.T("Elle garde ", "It holds ") + p + L.T(" % de sa capacité d'origine.", "% of its original capacity.") }, p / 100.0, p + " %");
         }
 
         static void Batterie(List<Constat> r)

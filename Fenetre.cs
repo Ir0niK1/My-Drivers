@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Updates the drivers and apps of a Windows PC")]
-[assembly: AssemblyVersion("2.4.0.0")]
-[assembly: AssemblyFileVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyFileVersion("2.5.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -42,78 +42,9 @@ namespace MesPilotes
             int p = Array.IndexOf(args, "--captures");
             var f = new Fenetre(p >= 0 || args.Contains("--demo"));
             if (p >= 0 && p + 1 < args.Length) f.Captures(args[p + 1]);
+            // Une erreur imprévue s'affiche dans notre style, avec quoi faire, au lieu de la boîte technique de Windows.
+            Application.ThreadException += (s, e) => { try { f.Demander(L.T("Un imprévu", "Something unexpected"), Moteur.Message(e.Exception) + L.T("\n\nTu peux continuer. Si ça recommence, le bouton « Aide » prépare un résumé à envoyer.", "\n\nYou can carry on. If it happens again, the “Help” button prepares a summary to send.")); } catch (Exception) { } };
             Application.Run(f);
-        }
-    }
-
-    /// <summary>Bouton dessiné par-dessus le décor : plein (action) ou lien (texte souligné). Reste un vrai bouton pour le clavier.</summary>
-    class Bouton : Button
-    {
-        public enum Genre { Plein, Lien, Reduire, Fermer }
-        public Genre Style = Genre.Lien;
-        public Color Teinte = Decor.Rose, Encre = Color.FromArgb(28, 5, 16);
-        public Action<Graphics, Control> Derriere;   // peint ce qu'il y a sous le bouton
-        readonly float ech;
-        bool survol;
-
-        public Bouton(float ech, Genre style, string texte)
-        {
-            this.ech = ech; Style = style; Text = texte; AccessibleName = texte;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Cursor = Cursors.Hand; UseMnemonic = false; FlatStyle = FlatStyle.Flat; BackColor = Decor.Bord;
-            Mesurer();
-            TextChanged += (s, e) => { AccessibleName = Text; Mesurer(); };
-            MouseEnter += (s, e) => { survol = true; Invalidate(); };
-            MouseLeave += (s, e) => { survol = false; Invalidate(); };
-        }
-
-        Font Police { get { return Style == Genre.Plein ? Polices.F("Barlow SemiBold", 19 * ech) : Polices.F("Barlow", 15.5f * ech); } }
-
-        void Mesurer()
-        {
-            if (Style == Genre.Reduire || Style == Genre.Fermer) { Size = new Size((int)(44 * ech), (int)(44 * ech)); return; }
-            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b))
-            {
-                g.TextRenderingHint = TextRenderingHint.AntiAlias;
-                float l = g.MeasureString(Text, Police, 9999, StringFormat.GenericTypographic).Width;
-                Size = Style == Genre.Plein ? new Size((int)(l + 56 * ech), (int)(55 * ech)) : new Size((int)(l + 12 * ech), (int)(44 * ech));
-            }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            if (Derriere != null) Derriere(g, this); else g.Clear(BackColor);
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias;
-            Color encre = Style == Genre.Plein ? Encre : ForeColor;
-            if (!Enabled) encre = Color.FromArgb(110, encre);
-            if (Style == Genre.Plein)
-            {
-                float r = 4 * ech, l = Width - 1, h = Height - 1;
-                using (var p = new GraphicsPath())
-                {
-                    p.AddArc(0, 0, 2 * r, 2 * r, 180, 90); p.AddArc(l - 2 * r, 0, 2 * r, 2 * r, 270, 90); p.AddArc(l - 2 * r, h - 2 * r, 2 * r, 2 * r, 0, 90); p.AddArc(0, h - 2 * r, 2 * r, 2 * r, 90, 90); p.CloseFigure();
-                    using (var b = new SolidBrush(!Enabled ? Color.FromArgb(70, 85, 90) : survol ? Decor.Mel(Teinte, Color.White, 0.18f) : Teinte)) g.FillPath(b, p);
-                }
-            }
-            else if (survol) using (var b = new SolidBrush(Color.FromArgb(28, ForeColor))) g.FillRectangle(b, ClientRectangle);
-
-            if (Style == Genre.Reduire || Style == Genre.Fermer)
-            {
-                float c = Width / 2f, d = 6 * ech;
-                using (var s = new Pen(encre, 1.5f * ech))
-                    if (Style == Genre.Reduire) g.DrawLine(s, c - d, c, c + d, c);
-                    else { g.DrawLine(s, c - d, c - d, c + d, c + d); g.DrawLine(s, c + d, c - d, c - d, c + d); }
-            }
-            else
-                using (var b = new SolidBrush(encre))
-                {
-                    var t = g.MeasureString(Text, Police, 9999, StringFormat.GenericTypographic);
-                    float x = (Width - t.Width) / 2, y = (Height - t.Height) / 2;
-                    g.DrawString(Text, Police, b, x, y, StringFormat.GenericTypographic);
-                    if (Style == Genre.Lien) using (var s = new Pen(encre, Math.Max(1, ech))) g.DrawLine(s, x, y + t.Height, x + t.Width, y + t.Height);
-                }
-            if (Focused && ShowFocusCues) using (var s = new Pen(Style == Genre.Plein ? Encre : ForeColor, 1.5f * ech) { DashStyle = DashStyle.Dot }) g.DrawRectangle(s, 3 * ech, 3 * ech, Width - 7 * ech, Height - 7 * ech);
         }
     }
 
@@ -137,10 +68,10 @@ namespace MesPilotes
             float c = 20 * ech, y = (Height - c) / 2, l = Width;
             if (Checked)
             {
-                using (var b = new SolidBrush(Decor.Rose)) g.FillRectangle(b, 1, y, c, c);
+                using (var p = Bouton.Gelule(new RectangleF(1, y, c, c), 5 * ech)) using (var b = new SolidBrush(Decor.Rose)) g.FillPath(b, p);
                 using (var s = new Pen(Color.FromArgb(28, 5, 16), 2.4f * ech)) g.DrawLines(s, new[] { new PointF(1 + c * .22f, y + c * .52f), new PointF(1 + c * .43f, y + c * .73f), new PointF(1 + c * .8f, y + c * .28f) });
             }
-            else using (var s = new Pen(Color.FromArgb(169, 185, 187), 1.6f * ech)) g.DrawRectangle(s, 2, y, c - 1, c - 1);
+            else using (var p = Bouton.Gelule(new RectangleF(2, y, c - 1, c - 1), 5 * ech)) using (var s = new Pen(Color.FromArgb(169, 185, 187), 1.6f * ech)) g.DrawPath(s, p);
             Fenetre.Mots(g, Text, Polices.F("Barlow SemiBold", 17 * ech), ForeColor, new RectangleF(40 * ech, 0, l * .46f - 44 * ech, Height));
             Fenetre.Mots(g, change, Polices.F("Barlow", 15 * ech), Color.FromArgb(255, 184, 214), new RectangleF(l * .46f, 0, l * .27f, Height));
             Fenetre.Mots(g, source, Polices.F("Barlow", 15 * ech), Color.FromArgb(169, 185, 187), new RectangleF(l * .75f, 0, l * .25f, Height));
@@ -152,17 +83,23 @@ namespace MesPilotes
     class Fenetre : Form
     {
         static readonly Color Clair = Color.FromArgb(195, 208, 207), Gris = Color.FromArgb(159, 176, 179), RoseClair = Color.FromArgb(255, 184, 214),
-            Orange = Color.FromArgb(255, 178, 122), Vert = Color.FromArgb(143, 214, 196), EncreJour = Color.FromArgb(11, 32, 40);
+            Orange = Color.FromArgb(255, 178, 122), Rouge = Color.FromArgb(255, 118, 104), Vert = Color.FromArgb(143, 214, 196), EncreJour = Color.FromArgb(11, 32, 40);
 
         class Colonne { public string Type = "", Nom = "", Etat = ""; public Color Teinte = Gris; }
 
-        readonly float ech;
+        float ech; readonly float echFenetre;
         readonly bool demo;
-        readonly Decor decor;
+        Decor decor;
         readonly Musique musique = new Musique();
-        readonly Bitmap trame;                       // la fenêtre telle qu'affichée ; les boutons s'en servent comme fond
-        readonly System.Windows.Forms.Timer images = new System.Windows.Forms.Timer { Interval = 33 };
-        readonly Bouton principal, second, analyser, aide, sante, details, options, son, page, reduire, fermer;
+        Toile toile;
+        Bitmap trame { get { return toile.Image; } }                       // la fenêtre telle qu'affichée ; les boutons s'en servent comme fond
+        readonly System.Windows.Forms.Timer images = new System.Windows.Forms.Timer { Interval = 30 };   // Windows arrondit à 31 ms : 32 images par seconde, régulières
+        readonly Bouton principal, second, analyser, aide, sante, details, options, son, page, reduire, agrandir, fermer;
+        bool plein;                                  // plein écran
+        Rectangle avantPlein;
+        bool depuisOptions;                          // « Retour » ramène alors aux options
+        Action ecran;                                // refait l'écran ouvert dans « choix »
+        Dictionary<MajPilote, bool> coches = new Dictionary<MajPilote, bool>();
         readonly Panel choix = new Panel();
         Action actionPrincipale, actionSeconde;
 
@@ -182,6 +119,10 @@ namespace MesPilotes
         bool occupe, installationEnCours, sonSuspendu;
 
         int P(float px) { return (int)Math.Round(px * ech); }
+        /// <summary>Place en plus par rapport au dessin de 1040 x 680, en plein écran.</summary>
+        int Extra { get { return ClientSize.Width - P(Decor.L); } }
+        int Descente { get { return Math.Max(0, (ClientSize.Height - P(Decor.H)) / 2); } }
+        int Y(float px) { return P(px) + Descente; }
         Font F(string famille, float taille) { return Polices.F(famille, taille * ech); }
 
         public Fenetre(bool demo)
@@ -190,28 +131,35 @@ namespace MesPilotes
             using (var g = CreateGraphics()) ech = g.DpiX / 96f;
             var ecran = Screen.PrimaryScreen.WorkingArea;
             ech = Math.Max(0.6f, Math.Min(ech, Math.Min((ecran.Width - 16) / (float)Decor.L, (ecran.Height - 16) / (float)Decor.H)));
+            echFenetre = ech; KeyPreview = true;
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
             Text = "My Drivers"; BackColor = Decor.Bord; ForeColor = Decor.Ivoire; Font = new Font("Segoe UI", 15 * ech, GraphicsUnit.Pixel);
             ClientSize = new Size(P(Decor.L), P(Decor.H));
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-            decor = new Decor(ech);
-            trame = new Bitmap(ClientSize.Width, ClientSize.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            decor = new Decor(ech, ClientSize.Width, ClientSize.Height);
+            toile = new Toile(ClientSize.Width, ClientSize.Height);
 
             principal = Creer(Bouton.Genre.Plein, L.T("Tout mettre à jour", "Update everything"), () => { if (actionPrincipale != null) actionPrincipale(); });
-            second = Creer(Bouton.Genre.Lien, L.T("Choisir", "Choose"), () => { if (actionSeconde != null) actionSeconde(); });
-            details = Creer(Bouton.Genre.Lien, L.T("Lire la suite", "Read more"), () => MessageBox.Show(this, texte, Text));
-            analyser = Creer(Bouton.Genre.Lien, L.T("Analyser de nouveau", "Scan again"), Lancer);
-            aide = Creer(Bouton.Genre.Lien, L.T("Aide", "Help"), EcranAide);
-            sante = Creer(Bouton.Genre.Lien, L.T("Santé du PC", "PC health"), EcranSante);
-            options = Creer(Bouton.Genre.Lien, "Options", Options);
-            page = Creer(Bouton.Genre.Lien, "Nightcall", () => { try { Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = Musique.PageNightcall }); } catch (Exception e) { MessageBox.Show(this, e.Message, Text); } });
+            second = Creer(Bouton.Genre.Contour, L.T("Choisir", "Choose"), () => { if (actionSeconde != null) actionSeconde(); });
+            details = Creer(Bouton.Genre.Contour, L.T("Lire la suite", "Read more"), () => Demander(titre.Replace("\n", " "), texte));
+            analyser = Creer(Bouton.Genre.Touche, L.T("Analyser de nouveau", "Scan again"), Lancer, Icone.Analyse);
+            aide = Creer(Bouton.Genre.Touche, L.T("Aide", "Help"), EcranAide, Icone.Aide);
+            sante = Creer(Bouton.Genre.Touche, L.T("Santé du PC", "PC health"), EcranSante, Icone.Sante);
+            options = Creer(Bouton.Genre.Touche, "Options", Options, Icone.Reglages);
+            page = Creer(Bouton.Genre.Contour, "Nightcall", () => { Essayer(() => Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = Musique.PageNightcall })); });
             page.AccessibleName = L.T("Ouvrir la page de Nightcall", "Open the Nightcall page");
-            son = Creer(Bouton.Genre.Lien, L.T("Musique", "Music"), Son);
+            son = Creer(Bouton.Genre.Contour, L.T("Musique", "Music"), Son, Icone.Note);
             reduire = Creer(Bouton.Genre.Reduire, L.T("Réduire", "Minimize"), () => WindowState = FormWindowState.Minimized);
+            agrandir = Creer(Bouton.Genre.Agrandir, L.T("Plein écran", "Full screen"), () => PleinEcran(!plein));
             fermer = Creer(Bouton.Genre.Fermer, L.T("Fermer", "Close"), Close);
             choix.Visible = false; choix.BackColor = Decor.Bord; choix.Bounds = new Rectangle(0, P(168), ClientSize.Width, ClientSize.Height - P(168));
             Controls.Add(choix);
+            KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.F11 && !(e.KeyCode == Keys.Escape && plein)) return;
+                e.Handled = e.SuppressKeyPress = true; PleinEcran(!plein);
+            };
             Placer();
 
             images.Tick += (s, e) => Avancer();
@@ -221,16 +169,43 @@ namespace MesPilotes
             {
                 if (occupe && installationEnCours && e.CloseReason == CloseReason.UserClosing)
                 {
-                    MessageBox.Show(this, L.T("Une installation est en cours. Attends la fin avant de fermer.", "An installation is running. Wait until it finishes before closing."), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Demander(L.T("Pas tout de suite", "Not yet"), L.T("Une installation est en cours. Attends la fin avant de fermer.", "An installation is running. Wait until it finishes before closing."));
                     e.Cancel = true;
                 }
                 else { images.Stop(); musique.Arreter(); }
             };
         }
 
-        Bouton Creer(Bouton.Genre genre, string texte, Action clic)
+        /// <summary>Passe en plein écran sur l'écran où se trouve la fenêtre, ou revient à sa taille.</summary>
+        void PleinEcran(bool oui)
         {
-            var b = new Bouton(ech, genre, texte) { ForeColor = Decor.Ivoire };
+            if (oui == plein) return;
+            plein = oui;
+            if (oui)
+            {
+                avantPlein = Bounds; var e = Screen.FromControl(this).Bounds;
+                ech = Math.Max(0.6f, Math.Min(echFenetre * 1.8f, Math.Min(e.Width / (float)Decor.L, e.Height / (float)Decor.H)));   // au-delà, les textes deviennent énormes
+                Bounds = e;
+            }
+            else { ech = echFenetre; Bounds = avantPlein; }
+            Coins();
+            var ancienDecor = decor; var ancienneToile = toile;
+            decor = new Decor(ech, ClientSize.Width, ClientSize.Height); toile = new Toile(ClientSize.Width, ClientSize.Height);
+            ancienDecor.Dispose(); ancienneToile.Dispose();
+            Font = new Font("Segoe UI", 15 * ech, GraphicsUnit.Pixel);
+            foreach (Control c in Controls) if (c is Bouton) ((Bouton)c).Echelle = ech;
+            agrandir.PleinEcran = plein; agrandir.AccessibleName = plein ? L.T("Quitter le plein écran", "Leave full screen") : L.T("Plein écran", "Full screen");
+            choix.Bounds = new Rectangle(0, P(168), ClientSize.Width, ClientSize.Height - P(168));
+            details.Visible = principal.Visible && TexteTropLong();
+            Placer();
+            if (choix.Visible && ecran != null) ecran(); else Rafraichir();
+        }
+
+        void Coins() { try { int rond = plein ? 1 : 2; DwmSetWindowAttribute(Handle, 33, ref rond, 4); } catch (Exception) { } }   // coins ronds de Windows 11
+
+        Bouton Creer(Bouton.Genre genre, string texte, Action clic, Icone icone = Icone.Aucune)
+        {
+            var b = new Bouton(ech, genre, texte, icone) { ForeColor = Decor.Ivoire };
             b.Derriere = (g, c) => g.DrawImage(trame, new Rectangle(0, 0, c.Width, c.Height), new Rectangle(c.Left, c.Top, c.Width, c.Height), GraphicsUnit.Pixel);
             b.Click += (s, e) => clic();
             Controls.Add(b);
@@ -252,13 +227,14 @@ namespace MesPilotes
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try { int rond = 2; DwmSetWindowAttribute(Handle, 33, ref rond, 4); } catch (Exception) { }   // coins ronds de Windows 11
+            Coins();
         }
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == 0xA3) { PleinEcran(!plein); return; }   // double-clic sur le haut
             base.WndProc(ref m);
-            if (m.Msg == 0x84 && (int)m.Result == 1)   // tenir la fenêtre par le haut pour la déplacer
+            if (m.Msg == 0x84 && (int)m.Result == 1 && !plein)   // tenir la fenêtre par le haut pour la déplacer
             {
                 int y = (short)((m.LParam.ToInt64() >> 16) & 0xFFFF);
                 if (PointToClient(new Point(0, y)).Y < P(80)) m.Result = (IntPtr)2;
@@ -308,7 +284,7 @@ namespace MesPilotes
 
         void Teinter(Bouton b)
         {
-            bool haut = b == son || b == page || b == reduire || b == fermer, matin = jour > 0.5f && !choix.Visible;
+            bool haut = b == son || b == page || b == reduire || b == agrandir || b == fermer, matin = jour > 0.5f && !choix.Visible;
             if (haut || b == second || b == details) b.ForeColor = matin && haut ? EncreJour : Decor.Ivoire;
             if (b == principal) { b.Teinte = matin ? EncreJour : Decor.Rose; b.Encre = matin ? Color.FromArgb(255, 243, 226) : Color.FromArgb(28, 5, 16); }
         }
@@ -316,23 +292,26 @@ namespace MesPilotes
         /// <summary>Recompose la fenêtre. scene : seulement la partie où la route défile.</summary>
         void Composer(bool scene)
         {
-            var zone = scene ? new Rectangle(P(420), 0, ClientSize.Width - P(420), P(490)) : new Rectangle(Point.Empty, trame.Size);
+            var zone = scene ? decor.Scene : new Rectangle(Point.Empty, trame.Size);
+            if (scene && choix.Visible) zone.Height = P(168);
             using (var g = Graphics.FromImage(trame))
             {
                 g.SetClip(zone);
                 decor.Dessiner(g, choix.Visible ? 0 : jour, route, choix.Visible ? 196 : 0);
+                if (scene) goto Fini;   // le logo et les textes sont hors de la partie qui bouge
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAlias;
                 bool nuit = choix.Visible;
                 float j = nuit ? 0 : jour;
                 using (var b = new SolidBrush(Decor.Mel(Decor.Rose, Color.FromArgb(140, 18, 73), j))) g.DrawString("My Drivers", F("Yellowtail", 38), b, P(38), P(12), StringFormat.GenericTypographic);
-                if (!nuit) Textes(g, scene);
+                if (!nuit) Textes(g);
                 else using (var b = new SolidBrush(Decor.Bord)) g.FillRectangle(b, 0, P(168), ClientSize.Width, ClientSize.Height);
+            Fini: ;
             }
             Invalidate(zone, false);
-            if (scene) { Update(); foreach (var b in new[] { page, son, reduire, fermer }) { b.Invalidate(); b.Update(); } }
+            if (scene) { Update(); foreach (var b in new[] { page, son, reduire, agrandir, fermer }) { b.Invalidate(); b.Update(); } }
         }
 
-        void Textes(Graphics g, bool scene)
+        void Textes(Graphics g)
         {
             // L'encre passe du clair au foncé pendant que le jour se lève.
             int force = (int)(255 * Math.Min(1, Math.Abs(jour - 0.5f) * 3));
@@ -340,27 +319,26 @@ namespace MesPilotes
             using (var b = new SolidBrush(fort))
             {
                 int l = 0;
-                foreach (var s in titre.Split('\n')) g.DrawString(s, F("Barlow Medium", 58), b, P(40), P(92 + 61 * l++), StringFormat.GenericTypographic);
+                foreach (var s in titre.Split('\n')) g.DrawString(s, F("Barlow Medium", 58), b, P(40), Y(92 + 61 * l++), StringFormat.GenericTypographic);
             }
             using (var b = new SolidBrush(doux))
             using (var fmt = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisWord })
             {
                 fmt.FormatFlags = StringFormatFlags.LineLimit;
-                g.DrawString(texte, F("Barlow", 18), b, new RectangleF(P(40), P(228), P(450), P(132)), fmt);
+                g.DrawString(texte, F("Barlow", 18), b, new RectangleF(P(40), Y(228), P(450), P(132)), fmt);
             }
-            if (scene) return;
             for (int i = 0; i < colonnes.Count; i++)
             {
-                var c = colonnes[i]; float x = P(40 + 246 * i), l = P(222);
-                Mots(g, c.Type, F("Barlow", 15), Gris, new RectangleF(x, P(500), l, P(22)));
-                Mots(g, c.Nom, F("Barlow SemiBold", 20), Decor.Ivoire, new RectangleF(x, P(523), l, P(27)));
-                Mots(g, c.Etat, F("Barlow", 16), c.Teinte, new RectangleF(x, P(552), l, P(23)));
+                var c = colonnes[i]; float pas = P(246) + Extra / 4f, x = P(40) + pas * i, l = pas - P(24);
+                Mots(g, c.Type, F("Barlow", 15), Gris, new RectangleF(x, Y(500), l, P(22)));
+                Mots(g, c.Nom, F("Barlow SemiBold", 20), Decor.Ivoire, new RectangleF(x, Y(523), l, P(27)));
+                Mots(g, c.Etat, F("Barlow", 16), c.Teinte, new RectangleF(x, Y(552), l, P(23)));
             }
-            Mots(g, pied, F("Barlow", 15), Gris, new RectangleF(P(40), P(624), P(480), P(44)));
+            Mots(g, pied, F("Barlow", 15), Gris, new RectangleF(P(40), Y(618), P(400), P(44)));
             if (progres >= 0)
             {
-                using (var b = new SolidBrush(Color.FromArgb(38, 54, 59))) g.FillRectangle(b, P(40), P(645), P(960), P(3));
-                using (var b = new SolidBrush(Decor.Rose)) g.FillRectangle(b, P(40), P(645), P(960) * Math.Min(1, progres), P(3));
+                using (var b = new SolidBrush(Color.FromArgb(38, 54, 59))) g.FillRectangle(b, P(40), Y(645), P(960) + Extra, P(3));
+                using (var b = new SolidBrush(Decor.Rose)) g.FillRectangle(b, P(40), Y(645), (P(960) + Extra) * Math.Min(1, progres), P(3));
             }
         }
 
@@ -369,23 +347,24 @@ namespace MesPilotes
             using (var g = CreateGraphics()) return g.MeasureString(texte, F("Barlow", 18), P(450), StringFormat.GenericTypographic).Height > P(132);
         }
 
-        protected override void OnPaint(PaintEventArgs e) { e.Graphics.DrawImage(trame, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel); }
+        protected override void OnPaint(PaintEventArgs e) { toile.Montrer(e.Graphics, e.ClipRectangle); }
         protected override void OnPaintBackground(PaintEventArgs e) { }
 
         void Placer()
         {
             fermer.Location = new Point(ClientSize.Width - P(16) - fermer.Width, P(13));
-            reduire.Location = new Point(fermer.Left - reduire.Width, P(13));
+            agrandir.Location = new Point(fermer.Left - agrandir.Width, P(13));
+            reduire.Location = new Point(agrandir.Left - reduire.Width, P(13));
             son.Location = new Point(reduire.Left - P(12) - son.Width, P(13));
             page.Location = new Point(son.Left - P(8) - page.Width, P(13));
-            principal.Location = new Point(P(40), P(372));
-            int x = principal.Visible ? principal.Right + P(18) : P(34);
-            second.Location = new Point(x, P(378)); if (second.Visible) x = second.Right + P(12);
-            details.Location = new Point(x, P(378));
-            aide.Location = new Point(P(1006) - aide.Width, P(624));
-            analyser.Location = new Point(aide.Left - P(12) - analyser.Width, P(624));
-            options.Location = new Point(analyser.Left - P(12) - options.Width, P(624));
-            sante.Location = new Point(options.Left - P(12) - sante.Width, P(624));
+            principal.Location = new Point(P(40) - principal.Marge, Y(372) - principal.Marge);
+            int x = principal.Visible ? principal.Right - principal.Marge + P(16) : P(40);
+            second.Location = new Point(x, Y(377)); if (second.Visible) x = second.Right + P(12);
+            details.Location = new Point(x, Y(377));
+            aide.Location = new Point(P(1000) + Extra - aide.Width, Y(618));
+            analyser.Location = new Point(aide.Left - P(8) - analyser.Width, Y(618));
+            options.Location = new Point(analyser.Left - P(8) - options.Width, Y(618));
+            sante.Location = new Point(options.Left - P(8) - sante.Width, Y(618));
         }
 
         /// <summary>Change tout l'écran d'un coup. Un bouton sans texte est caché.</summary>
@@ -405,21 +384,19 @@ namespace MesPilotes
 
         void Son()
         {
-            if (musique.EnLecture) { musique.Coupee = true; musique.Arreter(); EtatSon(); return; }
-            var m = new ContextMenuStrip { Font = Font };
-            if (musique.Fichier != "") m.Items.Add(L.T("Lancer « ", "Play “") + Path.GetFileNameWithoutExtension(musique.Fichier).Replace("&", "&&") + L.T(" »", "”"), null, (s, e) => Jouer(true));
-            m.Items.Add(musique.Fichier == "" ? L.T("Choisir un fichier audio…", "Choose an audio file…") : L.T("Choisir un autre fichier…", "Choose another file…"), null, (s, e) => ChoisirMusique());
-            m.Closed += (s, e) => BeginInvoke((Action)(() => m.Dispose()));
-            m.Show(son, 0, son.Height);
+            if (musique.EnLecture) { musique.Coupee = true; musique.Arreter(); EtatSon(); }
+            else if (musique.Fichier != "") Jouer(true);
+            else ChoisirMusique();
         }
 
-        void ChoisirMusique()
+        bool ChoisirMusique()
         {
             using (var d = new OpenFileDialog { Title = L.T("Choisir la musique de My Drivers", "Choose the music for My Drivers"), Filter = L.T("Musique|*.mp3;*.m4a;*.wav;*.wma;*.flac;*.aac|Tous les fichiers|*.*", "Music|*.mp3;*.m4a;*.wav;*.wma;*.flac;*.aac|All files|*.*"), InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic) })
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowDialog(this) != DialogResult.OK) return false;
                 musique.Fichier = d.FileName;
                 Jouer(true);
+                return true;
             }
         }
 
@@ -429,14 +406,14 @@ namespace MesPilotes
             if (musique.Coupee || musique.Fichier == "") return;
             bool ok = musique.Jouer();
             EtatSon();
-            if (!ok) { if (demande) MessageBox.Show(this, L.T("Le lecteur audio de Windows est introuvable. Installe « Lecteur Windows Media » dans les fonctionnalités facultatives de Windows.", "The Windows audio player is missing. Install “Windows Media Player” from Windows optional features."), Text); return; }
+            if (!ok) { if (demande) Demander(L.T("Pas de musique", "No music"), L.T("Le lecteur audio de Windows est introuvable. Installe « Lecteur Windows Media » dans les fonctionnalités facultatives de Windows.", "The Windows audio player is missing. Install “Windows Media Player” from Windows optional features.")); return; }
             var verif = new System.Windows.Forms.Timer { Interval = 3000 };
             verif.Tick += (s, e) =>
             {
                 verif.Dispose();
                 if (!musique.Refuse()) return;
                 musique.Arreter(); EtatSon();
-                if (demande) MessageBox.Show(this, L.T("Windows n'arrive pas à lire ce fichier. Essaie un MP3.", "Windows can't play this file. Try an MP3."), Text);
+                if (demande) Demander(L.T("Pas de musique", "No music"), L.T("Windows n'arrive pas à lire ce fichier. Essaie un MP3.", "Windows can't play this file. Try an MP3."));
             };
             verif.Start();
         }
@@ -498,7 +475,7 @@ namespace MesPilotes
         {
             L.Choisir(!L.Anglais);
             details.Text = L.T("Lire la suite", "Read more"); analyser.Text = L.T("Analyser de nouveau", "Scan again"); aide.Text = L.T("Aide", "Help"); sante.Text = L.T("Santé du PC", "PC health");
-            reduire.AccessibleName = L.T("Réduire", "Minimize"); fermer.AccessibleName = L.T("Fermer", "Close"); page.AccessibleName = L.T("Ouvrir la page de Nightcall", "Open the Nightcall page");
+            reduire.AccessibleName = L.T("Réduire", "Minimize"); fermer.AccessibleName = L.T("Fermer", "Close"); agrandir.AccessibleName = plein ? L.T("Quitter le plein écran", "Leave full screen") : L.T("Plein écran", "Full screen"); page.AccessibleName = L.T("Ouvrir la page de Nightcall", "Open the Nightcall page");
             EtatSon();
         }
 
@@ -533,7 +510,18 @@ namespace MesPilotes
             if (c != null && c.Etat == Etat.Probleme) return m.Version == "" ? c.Detail : "Version " + m.Version;
             if (m.Version == "") return L.T("Nouvelle version", "New version");
             if (m.Avant != "") return m.Avant + L.T(" vers ", " to ") + m.Version;
-            return c == null || c.Version == "" ? "Version " + m.Version : c.Version + L.T(" vers ", " to ") + m.Version;
+            string v = m.Appareils.Count > 0 && m.Source != "NVIDIA" ? m.Appareils[0].Version : c == null ? "" : c.Version;
+            return v == "" ? "Version " + m.Version : v + L.T(" vers ", " to ") + m.Version;
+        }
+
+        /// <summary>Nom du périphérique visé, ou « INTEL (3 éléments) » quand la mise à jour n'en change que quelques-uns.</summary>
+        string NomDe(MajPilote m)
+        {
+            var c = Moteur.Cibles(analyse, m).FirstOrDefault();
+            if (c == null) return Court(m.Titre);
+            int n = m.Appareils.Count;
+            if (n == 0 || c.Membres.Count < 2 || c.Membres.Select(x => x.Nom).Distinct().Count() == 1) return Court(c.Nom);
+            return n == 1 ? Court(m.Appareils[0].Nom) : c.Fournisseur + " (" + n + L.T(" éléments)", " items)");
         }
 
         /// <summary>Les quatre places du tableau de bord. enCours : numéro du pilote en train de s'installer, -1 avant de partir.</summary>
@@ -544,12 +532,12 @@ namespace MesPilotes
             for (int i = debut; i < liste.Count && r.Count < place; i++)
             {
                 var m = liste[i]; var c = Moteur.Cibles(analyse, m).FirstOrDefault();
-                var k = new Colonne { Type = L.Nom(c == null ? m.Source : c.Categorie), Nom = Court(c == null ? m.Titre : c.Nom), Etat = Changement(m, c), Teinte = c != null && c.Etat == Etat.Probleme ? Orange : RoseClair };
+                var k = new Colonne { Type = L.Nom(c == null ? m.Source : c.Categorie), Nom = NomDe(m), Etat = Changement(m, c), Teinte = c != null && c.Etat == Etat.Probleme ? Orange : RoseClair };
                 if (bilan != null)
                 {
                     var b = i < bilan.Count ? bilan[i] : null;
                     bool fait = b != null && (i < enCours || enCours >= liste.Count);
-                    k.Etat = b == null ? (enCours >= liste.Count ? L.T("Pas installé", "Not installed") : L.T("Ensuite", "Next")) : !fait ? L.T("En cours", "In progress") : b.Ok ? L.T("Installé", "Installed") : L.T("Échec", "Failed");
+                    k.Etat = b == null ? (enCours >= liste.Count ? L.T("Pas installé", "Not installed") : m.Pret ? L.T("Téléchargé", "Downloaded") : L.T("Ensuite", "Next")) : !fait ? L.T("En cours", "In progress") : b.Ok ? L.T("Installé", "Installed") : L.T("Échec", "Failed");
                     k.Teinte = b == null ? Gris : !fait ? RoseClair : b.Ok ? Vert : Orange;
                 }
                 r.Add(k);
@@ -587,9 +575,9 @@ namespace MesPilotes
             bool point = false;
             EnFond(() => point = demo || Moteur.PointDeRestauration(), () =>
             {
-                if (!point && MessageBox.Show(this,
-                    L.T("Windows n'a pas pu créer de point de restauration (la protection du système est sans doute désactivée).\n\nSans lui, revenir en arrière sera plus compliqué. Installer quand même ?", "Windows couldn't create a restore point (System Protection is probably off).\n\nWithout one, going back will be harder. Install anyway?"),
-                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                if (!point && !Demander(L.T("Continuer sans filet ?", "Go without a safety net?"),
+                    L.T("Windows n'a pas pu créer de point de restauration (la protection du système est sans doute désactivée).\n\nLes anciens pilotes sont quand même gardés quand c'est possible, mais revenir en arrière peut être plus compliqué.", "Windows couldn't create a restore point (System Protection is probably off).\n\nOlder drivers are still kept when possible, but going back may be harder."),
+                    L.T("Installer", "Install"), L.T("Annuler", "Cancel")))
                 { musique.Arreter(); EtatSon(); Accueil(); return; }
                 Installer(liste, malgreJeu);
             });
@@ -645,6 +633,7 @@ namespace MesPilotes
 
         void Arrivee(List<MajPilote> liste, List<ResultatMaj> bilan, bool redemarrer)
         {
+            if (!demo) Moteur.Actualiser(analyse, bilan);
             int ok = bilan.Count(b => b.Ok), reste = liste.Count - bilan.Count;
             var s = new List<string> { ok + L.T(" sur ", " of ") + liste.Count + (liste.Any(m => m.Mode == ModeInstall.Logiciel) ? (liste.Count > 1 ? L.T(" mises à jour installées.", " updates installed.") : L.T(" mise à jour installée.", " update installed.")) : liste.Count > 1 ? L.T(" pilotes installés.", " drivers installed.") : L.T(" pilote installé.", " driver installed.")) };
             if (reste > 0) s.Add(Moteur.Interrompu != "" ? Moteur.Interrompu : L.T("Arrêté à ta demande.", "Stopped at your request."));
@@ -670,25 +659,28 @@ namespace MesPilotes
 
         void Options()
         {
-            var m = new ContextMenuStrip { Font = Font };
-            if (analyse != null && analyse.NouvelleVersion != "") m.Items.Add(L.T("Télécharger My Drivers ", "Download My Drivers ") + analyse.NouvelleVersion, null, (s, e) => Essayer(() => Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = "\"" + Veille.Telechargement + "\"" })));
-            bool active = !demo && Veille.Active();
-            var mois = new ToolStripMenuItem(L.T("Chercher des mises à jour chaque mois", "Look for updates every month")) { Checked = active, Enabled = !demo };
-            mois.Click += (s, e) => Essayer(() =>
-            {
-                if (active) { Veille.Couper(); return; }
-                Veille.Activer();
-                MessageBox.Show(this, L.T("C'est réglé. Une fois par mois, My Drivers cherchera tout seul et te préviendra s'il y a du nouveau. Il n'installera rien sans toi.", "All set. Once a month, My Drivers will look by itself and tell you if there's anything new. It won't install anything without you."), Text);
-            });
-            m.Items.Add(mois);
-            m.Items.Add(new ToolStripMenuItem(L.T("Revenir en arrière…", "Go back…"), null, (s, e) => EcranRetour()) { Enabled = Anciens().Count > 0 });
-            m.Items.Add(new ToolStripMenuItem(L.T("Historique…", "History…"), null, (s, e) => EcranHistorique()) { Enabled = demo || Historique.Lire().Count > 0 });
-            m.Items.Add(L.Anglais ? "Français" : "English", null, (s, e) => { ChangerLangue(); Lancer(); });
-            m.Closed += (s, e) => BeginInvoke((Action)(() => m.Dispose()));
-            m.Show(options, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+            depuisOptions = false; ecran = Options;
+            var liste = Ecran("Options", "My Drivers " + Veille.Version);
+            if (analyse != null && analyse.NouvelleVersion != "")
+                Rangee(liste, "My Drivers " + analyse.NouvelleVersion + L.T(" est sortie", " is out"), L.T("La page de téléchargement s'ouvre dans ton navigateur.", "The download page opens in your browser."), RoseClair,
+                    Lien(L.T("Télécharger", "Download"), () => Essayer(() => Moteur.Ouvrir(new Outil { Programme = "explorer.exe", Arguments = "\"" + Veille.Telechargement + "\"" }))));
+            var mois = new Bascule(ech, !demo && Veille.Active()) { Enabled = !demo };
+            mois.Click += (s, e) => { Essayer(() => { if (mois.Checked) Veille.Activer(); else Veille.Couper(); }); mois.Checked = Veille.Active(); };
+            Rangee(liste, L.T("Chercher tout seul chaque mois", "Look by itself every month"), L.T("Windows te prévient s'il y a du nouveau. Rien ne s'installe sans toi.", "Windows tells you if there's anything new. Nothing is installed without you."), Clair, mois);
+            var ecranPlein = new Bascule(ech, plein);
+            ecranPlein.Click += (s, e) => BeginInvoke((Action)(() => PleinEcran(!plein)));
+            Rangee(liste, L.T("Plein écran", "Full screen"), L.T("Aussi avec la touche F11 ou un double-clic en haut de la fenêtre.", "Also with F11 or a double-click at the top of the window."), Clair, ecranPlein);
+            Rangee(liste, L.T("Musique", "Music"), musique.Fichier == "" ? L.T("Aucun fichier choisi. Elle se lance pendant les mises à jour.", "No file chosen. It plays during updates.") : Path.GetFileNameWithoutExtension(musique.Fichier), Clair,
+                Lien(L.T("Choisir un fichier", "Choose a file"), () => { if (ChoisirMusique()) Options(); }));
+            Rangee(liste, L.T("Langue", "Language"), L.T("My Drivers est en français.", "My Drivers is in English."), Clair, Lien(L.Anglais ? "Français" : "English", () => { ChangerLangue(); Fermer(); Lancer(); }));
+            if (Anciens().Count > 0) Rangee(liste, L.T("Revenir en arrière", "Go back"), L.T("Remettre un ancien pilote gardé sur ce PC.", "Restore an older driver kept on this PC."), Clair, Lien(L.T("Voir", "View"), () => { depuisOptions = true; EcranRetour(); }));
+            if (demo || Historique.Lire().Count > 0) Rangee(liste, L.T("Historique", "History"), L.T("Tout ce que My Drivers a installé ou remis.", "Everything My Drivers has installed or restored."), Clair, Lien(L.T("Voir", "View"), () => { depuisOptions = true; EcranHistorique(); }));
         }
 
-        void Essayer(Action a) { try { a(); } catch (Exception e) { MessageBox.Show(this, Moteur.Message(e), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); } }
+        /// <summary>Un message, ou une question quand « non » est donné.</summary>
+        public bool Demander(string titre, string texte, string oui = null, string non = null) { return Boite.Montrer(this, echFenetre, titre, texte, oui ?? L.T("D'accord", "OK"), non); }
+
+        void Essayer(Action a) { try { a(); } catch (Exception e) { Demander(L.T("Ça n'a pas marché", "That didn't work"), Moteur.Message(e)); } }
 
         List<Sauvegarde> Anciens() { return demo ? Demo.Anciens() : Retour.Lire(); }
 
@@ -697,39 +689,43 @@ namespace MesPilotes
         {
             while (choix.Controls.Count > 0) choix.Controls[0].Dispose();
             var t = Texte(titre, "Barlow Medium", 34, Decor.Ivoire, 0); t.Location = new Point(P(36), P(18)); choix.Controls.Add(t);
-            var bas = P(512) - P(76);
-            var liste = Defile(P(40), P(84), P(960), bas - P(84)); choix.Controls.Add(liste);
+            var bas = choix.Height - P(76);
+            var liste = Defile(P(40), P(84), P(960) + Extra, bas - P(84)); choix.Controls.Add(liste);
             var n = Texte(note, "Barlow", 15, Gris, P(560)); n.Location = new Point(P(36), bas + P(30)); choix.Controls.Add(n);
-            int x = P(1006);
-            foreach (var b in new[] { Lien(L.T("Retour", "Back"), () => { choix.Visible = false; Rafraichir(); }) }.Concat(actions))
+            int x = P(1000) + Extra;
+            foreach (var b in new[] { Lien(L.T("Retour", "Back"), depuisOptions ? (Action)Options : Fermer, Icone.Retour) }.Concat(actions))
             {
-                x -= b.Width; b.Location = new Point(x, bas + P(18)); x -= P(12); choix.Controls.Add(b);
+                x -= b.Width; b.Location = new Point(x, bas + P(16)); x -= P(10); choix.Controls.Add(b);
             }
             choix.Visible = true; choix.BringToFront();
             Rafraichir();
             return liste;
         }
 
-        Bouton Lien(string texte, Action clic)
+        void Fermer() { choix.Visible = false; ecran = null; depuisOptions = false; coches.Clear(); Rafraichir(); }
+
+        Bouton Lien(string texte, Action clic, Icone icone = Icone.Aucune)
         {
-            var b = new Bouton(ech, Bouton.Genre.Lien, texte) { ForeColor = Decor.Ivoire };
-            b.Click += (o, e) => clic();
+            var b = new Bouton(ech, Bouton.Genre.Contour, texte, icone) { ForeColor = Decor.Ivoire };
+            if (clic != null) b.Click += (o, e) => clic();
             return b;
         }
 
-        /// <summary>Un titre, une phrase et parfois un bouton à droite.</summary>
-        void Rangee(FlowLayoutPanel liste, string nom, string texte, Color teinte, Bouton bouton)
+        /// <summary>Un titre, une phrase et parfois une commande à droite, dans une carte.</summary>
+        void Rangee(FlowLayoutPanel liste, string nom, string texte, Color teinte, Control commande)
         {
-            var ligne = new Panel { BackColor = Decor.Bord, Margin = new Padding(0) };
-            var n = Texte(nom, "Barlow SemiBold", 17, Decor.Ivoire, P(bouton == null ? 920 : 720)); n.Location = new Point(0, P(6)); ligne.Controls.Add(n);
-            var t = Texte(texte, "Barlow", 15, teinte, P(bouton == null ? 920 : 720)); t.Location = new Point(0, P(30)); ligne.Controls.Add(t);
-            ligne.Size = new Size(P(930), P(30) + t.PreferredHeight + P(12));
-            if (bouton != null) { bouton.AccessibleName = bouton.Text + L.T(" : ", ": ") + nom; bouton.Location = new Point(ligne.Width - bouton.Width - P(6), P(9)); ligne.Controls.Add(bouton); }
+            var ligne = new Carte(ech) { Margin = new Padding(0, 0, 0, P(10)), Trait = teinte == Clair ? Color.Empty : teinte, Width = P(930) + Extra };
+            int large = ligne.Width - P(44) - (commande == null ? 0 : commande.Width + P(24));
+            var n = Texte(nom, "Barlow SemiBold", 17, Decor.Ivoire, large); n.BackColor = Carte.Fond; n.Location = new Point(P(20), P(13)); ligne.Controls.Add(n);
+            var t = Texte(texte, "Barlow", 15, teinte == Clair ? Clair : teinte, large); t.BackColor = Carte.Fond; t.Location = new Point(P(20), P(13) + n.PreferredHeight + P(2)); ligne.Controls.Add(t);
+            ligne.Height = t.Top + t.PreferredHeight + P(13);
+            if (commande != null) { commande.BackColor = Carte.Fond; commande.AccessibleName = (commande.Text == "" ? "" : commande.Text + L.T(" : ", ": ")) + nom; commande.Location = new Point(ligne.Width - commande.Width - P(16), (ligne.Height - commande.Height) / 2); ligne.Controls.Add(commande); }
             liste.Controls.Add(ligne);
         }
 
         void EcranRetour()
         {
+            ecran = EcranRetour;
             var liste = Ecran(L.T("Remettre un ancien pilote", "Restore an older driver"), L.T("L'ancien pilote est gardé sur ce PC. Internet n'est pas nécessaire.", "The older driver is kept on this PC. No internet needed."));
             foreach (var x in Anciens())
             {
@@ -741,29 +737,37 @@ namespace MesPilotes
 
         void EcranSante()
         {
-            var liste = Ecran(L.T("Santé du PC", "PC health"), L.T("My Drivers regarde, mais ne répare rien tout seul.", "My Drivers looks, but doesn't fix anything by itself."));
-            foreach (var x in analyse.Sante)
+            ecran = EcranSante;
+            int soucis = analyse.Sante.Count(c => c.Niveau == Niveau.Grave || c.Niveau == Niveau.Attention);
+            var liste = Ecran(soucis == 0 ? L.T("Tout roule", "All good") : soucis == 1 ? L.T("1 point à regarder", "1 thing to look at") : soucis + L.T(" points à regarder", " things to look at"), L.T("My Drivers regarde, mais ne répare rien tout seul.", "My Drivers looks, but doesn't fix anything by itself."));
+            liste.FlowDirection = FlowDirection.LeftToRight; liste.WrapContents = true;
+            int parLigne = liste.Width / ech > 1300 ? 3 : 2, large = (liste.Width - P(26)) / parLigne - P(14);
+            var cartes = analyse.Sante.Select(x =>
             {
                 var c = x;
-                Rangee(liste, c.Titre, c.Texte, c.Niveau == Niveau.Grave || c.Niveau == Niveau.Attention ? Orange : c.Niveau == Niveau.Bon ? Vert : Gris,
+                return new Cadran(ech, c, c.Niveau == Niveau.Grave ? Rouge : c.Niveau == Niveau.Attention ? Orange : c.Niveau == Niveau.Bon ? Vert : Gris, large,
                     c.Outil == null ? null : Lien(c.Outil.Bouton, () => Essayer(() => Moteur.Ouvrir(c.Outil))));
-            }
+            }).ToList();
+            for (int i = 0; i < cartes.Count; i += parLigne) { int h = cartes.Skip(i).Take(parLigne).Max(c => c.Height); foreach (var c in cartes.Skip(i).Take(parLigne)) c.Height = h; }
+            liste.Controls.AddRange(cartes.ToArray());
         }
 
         void EcranHistorique()
         {
+            ecran = EcranHistorique;
             var liste = Ecran(L.T("Historique", "History"), L.T("Gardé sur ce PC seulement.", "Kept on this PC only."));
             foreach (var e in demo ? Demo.Histoire() : Historique.Lire()) Rangee(liste, Court(e.Nom), Historique.Phrase(e), e.Ok ? Vert : Orange, null);
         }
 
         void EcranAide()
         {
+            ecran = EcranAide;
             string resume = Aide.Resume(analyse, dernierBilan, demo ? Demo.Histoire() : Historique.Lire());
             var copier = Lien(L.T("Copier", "Copy"), null); var fichier = Lien(L.T("Enregistrer", "Save"), () => Enregistrer(resume));
             copier.Click += (s, e) => Essayer(() => { Clipboard.SetText(resume); copier.Text = L.T("Copié", "Copied"); });
             var liste = Ecran(L.T("Besoin d'aide ?", "Need help?"), L.T("Rien n'est envoyé tout seul. Ton nom est masqué, relis quand même avant d'envoyer.", "Nothing is sent by itself. Your name is hidden, but read it through before sending."), copier, fichier);
             liste.Controls.Add(Texte(L.T("Copie ce résumé et envoie-le à la personne qui t'aide.", "Copy this summary and send it to the person helping you."), "Barlow", 18, Clair, P(920)));
-            liste.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = resume, Font = Font, BackColor = Color.FromArgb(16, 27, 31), ForeColor = Clair, BorderStyle = BorderStyle.None, Size = new Size(P(930), P(300)), Margin = new Padding(0, P(14), 0, 0), AccessibleName = L.T("Résumé", "Summary") });
+            liste.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = resume, Font = Font, BackColor = Color.FromArgb(16, 27, 31), ForeColor = Clair, BorderStyle = BorderStyle.None, Size = new Size(P(930) + Extra, choix.Height - P(212)), Margin = new Padding(0, P(14), 0, 0), AccessibleName = L.T("Résumé", "Summary") });
         }
 
         // ---------------------------------------------------------------- Après l'installation : tout marche encore ?
@@ -779,7 +783,7 @@ namespace MesPilotes
 
         void Reculer(Sauvegarde s)
         {
-            if (MessageBox.Show(this, L.T("Remettre la version ", "Restore version ") + s.Avant + L.T(" pour « ", " for “") + Court(s.Nom) + L.T(" » ?\n\nL'écran, le son ou le réseau peuvent couper un instant.", "”?\n\nThe screen, sound or network may cut out for a moment."), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!Demander(L.T("Remettre l'ancien pilote ?", "Restore the older driver?"), Court(s.Nom) + L.T(" : version ", ": version ") + s.Avant + L.T(".\n\nL'écran, le son ou le réseau peuvent couper un instant.", ".\n\nThe screen, sound or network may cut out for a moment."), L.T("Remettre", "Restore"), L.T("Annuler", "Cancel"))) return;
             Occupe(); installationEnCours = true; colonnes = new List<Colonne>();
             Montrer(L.T("Marche\narrière", "Going\nback"), L.T("Je remets l'ancien pilote. Garde le PC allumé.", "Restoring the older driver. Keep the PC on."), null, null, null, null);
             bool redemarrer = false;
@@ -808,21 +812,25 @@ namespace MesPilotes
 
         void Choisir()
         {
+            ecran = Choisir;
             while (choix.Controls.Count > 0) choix.Controls[0].Dispose();
             bool rien = analyse.Mises.Count == 0;
             var t = Texte(rien ? L.T("Ton PC", "Your PC") : L.T("Décoche ce que tu ne veux pas", "Untick what you don't want"), "Barlow Medium", 34, Decor.Ivoire, 0); t.Location = new Point(P(36), P(18)); choix.Controls.Add(t);
-            var pc = Texte(analyse.Ordinateur + "\n" + analyse.Windows, "Barlow", 15, Gris, P(330)); pc.Location = new Point(P(690), P(22)); choix.Controls.Add(pc);
+            int part = Extra * 3 / 5;   // la liste prend la plus grande part de la place en plus
+            var pc = Texte(analyse.Ordinateur + "\n" + analyse.Windows, "Barlow", 15, Gris, P(330)); pc.Location = new Point(P(690) + part, P(22)); choix.Controls.Add(pc);
 
             var lignes = new List<Ligne>();
-            var bas = P(512) - P(76);
+            var bas = choix.Height - P(76);
             var installer = new Bouton(ech, Bouton.Genre.Plein, L.T("Installer", "Install")) { Visible = !rien };
             if (!rien)
             {
-                var gauche = Defile(P(40), P(84), P(610), bas - P(84));
+                var gauche = Defile(P(40), P(84), P(610) + part, bas - P(84));
                 foreach (var m in analyse.Mises)
                 {
                     var c = Moteur.Cibles(analyse, m).FirstOrDefault();
-                    var l = new Ligne(ech, Court(m.Firmware || c == null ? m.Titre : c.Nom), m.Firmware ? L.T("Firmware : avancé", "Firmware: advanced") : m.Retire ? L.T("Retiré par toi", "Removed by you") : m.Recent ? L.T("Sorti le ", "Released ") + m.Sortie.Value.ToString(L.T("dd/MM", "d MMM"), System.Globalization.CultureInfo.InvariantCulture) : Changement(m, c), (m.Source == "Catalogue Microsoft" ? "Microsoft" : L.Nom(m.Source)) + (m.Taille > 1000000 ? ", " + Moteur.Octets(m.Taille) : ""), !m.APart) { Width = P(588), Tag = m };
+                    bool coche; if (!coches.TryGetValue(m, out coche)) coche = !m.APart;
+                    var l = new Ligne(ech, m.Firmware ? m.Titre : NomDe(m), m.Firmware ? L.T("Firmware : avancé", "Firmware: advanced") : m.Retire ? L.T("Retiré par toi", "Removed by you") : m.Bloque != "" ? L.T("A déjà échoué", "Failed before") : m.Recent ? L.T("Sorti le ", "Released ") + m.Sortie.Value.ToString(L.T("dd/MM", "d MMM"), System.Globalization.CultureInfo.InvariantCulture) : Changement(m, c), (m.Source == "Catalogue Microsoft" ? "Microsoft" : L.Nom(m.Source)) + (m.Taille > 1000000 ? ", " + Moteur.Octets(m.Taille) : ""), coche) { Width = P(588) + part, Tag = m };
+                    l.CheckedChanged += (s, e) => { coches[(MajPilote)((Ligne)s).Tag] = ((Ligne)s).Checked; };
                     l.CheckedChanged += (s, e) => installer.Enabled = lignes.Any(x => x.Checked);
                     lignes.Add(l); gauche.Controls.Add(l);
                 }
@@ -830,8 +838,8 @@ namespace MesPilotes
                 installer.Enabled = lignes.Any(x => x.Checked);
                 choix.Controls.Add(gauche);
             }
-            int large = rien ? P(920) : P(300);
-            var droite = Defile(rien ? P(40) : P(690), P(84), large + P(24), bas - P(84));
+            int large = rien ? P(920) + Extra : P(300) + Extra - part;
+            var droite = Defile(rien ? P(40) : P(690) + part, P(84), large + P(24), bas - P(84));
             foreach (var c in analyse.Composants.Where(c => c.Etat != Etat.MiseAJour))
             {
                 droite.Controls.Add(Texte(L.Nom(c.Categorie), "Barlow", 14, Gris, large));
@@ -846,17 +854,17 @@ namespace MesPilotes
                 var outil = o;
                 droite.Controls.Add(Texte(o.Titre, "Barlow SemiBold", 16, Decor.Ivoire, large));
                 droite.Controls.Add(Texte(o.Explication, "Barlow", 15, Clair, large));
-                var b = new Bouton(ech, Bouton.Genre.Lien, o.Bouton) { ForeColor = RoseClair, Margin = new Padding(0, 0, 0, P(8)) };
+                var b = new Bouton(ech, Bouton.Genre.Contour, o.Bouton) { ForeColor = RoseClair, Margin = new Padding(0, 0, 0, P(8)) };
                 b.AccessibleName = o.Bouton + L.T(" : ", ": ") + o.Titre;
-                b.Click += (s, e) => { try { Moteur.Ouvrir(outil); } catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); } };
+                b.Click += (s, e) => { Essayer(() => Moteur.Ouvrir(outil)); };
                 droite.Controls.Add(b);
             }
             choix.Controls.Add(droite);
 
-            var retour = new Bouton(ech, Bouton.Genre.Lien, L.T("Retour", "Back")) { ForeColor = Decor.Ivoire };
-            retour.Click += (s, e) => { choix.Visible = false; Rafraichir(); };
-            installer.Location = new Point(P(1000) - installer.Width, bas + P(12));
-            retour.Location = new Point((rien ? P(1006) : installer.Left - P(18)) - retour.Width, bas + P(18));
+            var retour = new Bouton(ech, Bouton.Genre.Contour, L.T("Retour", "Back"), Icone.Retour) { ForeColor = Decor.Ivoire };
+            retour.Click += (s, e) => Fermer();
+            installer.Location = new Point(P(1000) + Extra + installer.Marge - installer.Width, bas + P(11) - installer.Marge);
+            retour.Location = new Point((rien ? P(1000) + Extra : installer.Left + installer.Marge - P(12)) - retour.Width, bas + P(16));
             installer.Click += (s, e) => MettreAJour(lignes.Where(x => x.Checked).Select(x => (MajPilote)x.Tag).ToList());
             var accord = Texte(rien ? "" : L.T("Installer vaut accord avec les licences.", "Installing means you accept the licenses."), "Barlow", 15, Gris, 0); accord.Location = new Point(P(36), bas + P(30)); choix.Controls.Add(accord);
             choix.Controls.Add(retour); choix.Controls.Add(installer);
@@ -870,7 +878,7 @@ namespace MesPilotes
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try { File.WriteAllText(d.FileName, resume, new UTF8Encoding(true)); }
-                catch (Exception e) { MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
+                catch (Exception e) { Demander(L.T("Ça n'a pas marché", "That didn't work"), e.Message); }
             }
         }
 
@@ -887,9 +895,9 @@ namespace MesPilotes
                 if ((DateTime.Now - t0).TotalSeconds > 60) Environment.Exit(3);
                 if (etape == 0 && occupe && vitesse > 0.5) photo("0-analyse.png");
                 else if (etape == 1 && !occupe && !images.Enabled) { photo("1-avant.png"); Choisir(); }
-                else if (etape == 2) { photo("2-choisir.png"); EcranRetour(); photo("5-retour.png"); EcranSante(); photo("6-sante.png"); EcranAide(); photo("7-aide.png"); EcranHistorique(); photo("8-historique.png"); etape = 3; choix.Visible = false; actionPrincipale(); }
+                else if (etape == 2) { photo("2-choisir.png"); EcranRetour(); photo("5-retour.png"); EcranSante(); photo("6-sante.png"); EcranAide(); photo("7-aide.png"); Options(); photo("13-options.png"); using (var q = new Boite(ech, L.T("Remettre l'ancien pilote ?", "Restore the older driver?"), L.T("GeForce RTX 3060 : version 561.09.\n\nL'écran, le son ou le réseau peuvent couper un instant.", "GeForce RTX 3060: version 561.09.\n\nThe screen, sound or network may cut out for a moment."), L.T("Remettre", "Restore"), L.T("Annuler", "Cancel"))) { q.Show(this); using (var b = new Bitmap(q.Width, q.Height)) { q.DrawToBitmap(b, new Rectangle(0, 0, q.Width, q.Height)); b.Save(Path.Combine(dossier, "14-question.png"), System.Drawing.Imaging.ImageFormat.Png); } } EcranHistorique(); photo("8-historique.png"); Choisir(); PleinEcran(true); photo("11-plein-choisir.png"); PleinEcran(false); etape = 3; choix.Visible = false; actionPrincipale(); }
                 else if (etape == 3 && progres > 0.4f) photo("3-pendant.png");
-                else if (etape == 4 && !occupe && !images.Enabled) { photo("4-fin.png"); MontrerSoucis(null, new List<Souci> { new Souci { Texte = L.T("Le son ne répond plus (Realtek High Definition Audio).", "Sound no longer responds (Realtek High Definition Audio).") } }); photo("9-souci.png"); Bienvenue(); photo("10-bienvenue.png"); t.Stop(); Close(); }
+                else if (etape == 4 && !occupe && !images.Enabled) { photo("4-fin.png"); MontrerSoucis(null, new List<Souci> { new Souci { Texte = L.T("Le son ne répond plus (Realtek High Definition Audio).", "Sound no longer responds (Realtek High Definition Audio).") } }); photo("9-souci.png"); Bienvenue(); photo("10-bienvenue.png"); PleinEcran(true); photo("12-plein.png"); t.Stop(); Close(); }
             };
             t.Start();
         }

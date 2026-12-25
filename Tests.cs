@@ -74,6 +74,7 @@ static class Tests
         Fabricant();
         Nouveautes();
         PourTous();
+        PremierEssai();
         DeuxLangues();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
@@ -153,6 +154,8 @@ static class Tests
         V(System.IO.Directory.GetAccessControl(d).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Count == 2, "dossier réservé aux administrateurs");
         System.IO.Directory.Delete(d);
         V(Fabricants.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c exit 5", false, 1) == 5, "code de retour d'un installateur");
+        try { V(Simple.Lancer(Environment.SystemDirectory + @"\cmd.exe", "/c exit 5", 1) == 5, "programme lancé avec les droits normaux"); }
+        catch (InvalidOperationException e) { Console.WriteLine("saute : droits normaux, " + e.Message); }
         var a = Moteur.Detecter(x => { });
         V(a.Build > 10000 && a.Composants.Any(c => c.Categorie == "Processeur") && a.Pilotes.Count > 0, "détection réelle : " + a.Composants.Count + " lignes");
     }
@@ -260,6 +263,71 @@ static class Tests
         // Chaque catégorie montrée a sa traduction.
         L.Anglais = true; var sans = Demo.Creer().Composants.Select(c => c.Categorie).Distinct().Where(c => c != "BIOS" && L.Nom(c) == c).ToList(); L.Anglais = false;
         V(sans.Count == 0, "catégories traduites " + string.Join(" ", sans));
+    }
+
+    /// <summary>Ce que le premier essai sur un vrai PC a montré.</summary>
+    static void PremierEssai()
+    {
+        Func<string, string, string, MajPilote> cab = (id, version, url) => new MajPilote { UpdateId = id, Titre = "INTEL " + id, Version = version, Url = url, Mode = ModeInstall.Cab, Source = "Catalogue Microsoft", Ids = new List<string> { id }, Taille = 10 };
+        Func<Analyse> pc = () =>
+        {
+            var p = new[] { P("SYSTEM", "RC 010", "INTEL", "10.1.46.5", "A70D"), P("SYSTEM", "RC 060", "INTEL", "10.1.46.5", "A74D"), P("SYSTEM", "LPC", "INTEL", "10.1.46.5", "7A06") };
+            foreach (var x in p) { x.Categorie = "Chipset et carte mère"; x.DeviceId = "PCI" + x.Ids[0]; }
+            var a = Pc(p); a.Composants = Moteur.Regrouper(p.ToList()); return a;
+        };
+        var m = pc(); m.Mises.AddRange(new[] { cab("A70D", "10.1.49.12", "https://x/1.cab"), cab("A74D", "10.1.49.12", "https://x/1.CAB") });
+        Moteur.Fusionner(m); Moteur.Relier(m, new List<Sauvegarde>());
+        V(m.Mises.Count == 1 && m.Mises[0].Paquets.Count == 0 && m.Mises[0].Appareils.Count == 2, "même fichier sous deux numéros : une seule installation");
+        m = pc(); m.Mises.AddRange(new[] { cab("A70D", "10.1.49.12", "https://x/1.cab"), cab("7A06", "10.1.49.12", "https://x/2.cab"), cab("A74D", "10.1.50.1", "") });
+        Moteur.Fusionner(m); Moteur.Relier(m, new List<Sauvegarde>());
+        V(m.Mises.Count == 2 && m.Mises[0].Paquets.Count == 2 && m.Mises[0].Appareils.Count == 2 && m.Mises[0].Taille == 20 && m.Mises[1].Version == "10.1.50.1", "deux fichiers de la même version : une seule ligne");
+        m = pc(); Func<string, string, int, MajPilote> wu = (id, classe, mois) => new MajPilote { UpdateId = id, Titre = id, HardwareId = "7A06", Classe = classe, Date = new DateTime(2026, mois, 1) };
+        m.Mises.AddRange(new[] { wu("vieux", "System", 1), wu("neuf", "System", 5), wu("extension", "Extension", 1) });
+        Moteur.Fusionner(m);
+        V(string.Join(",", m.Mises.Select(x => x.Titre)) == "neuf,extension", "Windows Update : le plus récent seulement");
+
+        V(Fabricants.ArgumentsIntel("https://downloadmirror.intel.com/1/BT-24.90.0-64UWD-Win10-Win11.exe", "") == "/quiet /norestart" && Fabricants.ArgumentsIntel("https://downloadmirror.intel.com/1/WiFi-24.90.0-Driver64-Win10-Win11.exe", "") == "-q -s", "options des installateurs Intel");
+        V(Moteur.Message(new InvalidOperationException("Raté.")) == "Raté." && Moteur.Message(new System.ComponentModel.Win32Exception(5)).Contains("0x"), "pas de code inutile dans les échecs");
+        foreach (uint c in new uint[] { 0x8A15002B, 0x8A150006, 0x8A15008E, 0x8A15007D }) V(!Logiciels.Erreur(unchecked((int)c)).Contains("0x"), "message clair pour 0x" + c.ToString("X8"));
+        m = new Analyse(); var refuse = new MajPilote { UpdateId = "Nefarius.HidHide", Version = "2.0" }; m.Mises.Add(refuse);
+        Moteur.Rappeler(m, new List<Evenement> { new Evenement { Cle = refuse.Cle, Definitif = true, Raison = "non" } }); bool bloque = refuse.APart && refuse.Bloque == "non";
+        refuse.Version = "2.1"; Moteur.Rappeler(m, new List<Evenement> { new Evenement { Cle = "Nefarius.HidHide|2.0", Definitif = true, Raison = "non" } });
+        V(bloque && !refuse.APart, "une version refusée attend la suivante");
+        V(Aide.Nom(new Composant { Nom = "XBOX Synthetic", DeviceId = @"SWD\SyntheticGamepadEnum\0" }) == "XBOX Synthetic" && Aide.Nom(new Composant { Nom = "Téléphone de Léa", DeviceId = @"SWD\DAFUPnPProvider\1" }) == "Appareil connecté" && Moteur.EstManetteFantome(@"SWD\SyntheticGamepadEnum\0"), "noms affichés sans rien de personnel");
+
+        // Téléchargements à l'avance
+        Func<string, ModeInstall, MajPilote> f = (t, mode) => new MajPilote { Titre = t, Mode = mode };
+        var liste = new List<MajPilote> { f("a", ModeInstall.Cab), f("b", ModeInstall.Cab), f("c", ModeInstall.Zip), f("d", ModeInstall.Programme), f("e", ModeInstall.Programme), f("w", ModeInstall.WindowsUpdate), f("l", ModeInstall.Logiciel) };
+        int ensemble = 0, max = 0, essaisB = 0; object verrou = new object(); Moteur.Arreter = false;
+        using (var r = new Reserve(liste, (x, avance) =>
+        {
+            lock (verrou) { ensemble++; max = Math.Max(max, ensemble); if (x.Titre == "b") essaisB++; }
+            System.Threading.Thread.Sleep(80); lock (verrou) ensemble--;
+            if (x.Titre == "b" && essaisB == 1) throw new System.IO.IOException("coupure");
+            return "fichier " + x.Titre;
+        }, x => x.Titre != "e"))
+        {
+            var recus = liste.Where(x => x.Mode != ModeInstall.Logiciel).Select(x => r.Obtenir(x, (n, t) => { })).ToList();
+            V(recus.SequenceEqual(new[] { "a", "b", "c", "d", "e", "w" }.Select(x => "fichier " + x)) && essaisB == 2 && max >= 2 && max <= 5 && liste[0].Pret, "téléchargements à l'avance, repris après une coupure (" + max + " ensemble)");
+        }
+        Moteur.Arreter = true; int faits = 0;
+        using (var r = new Reserve(liste, (x, avance) => { faits++; return ""; }, x => true)) { System.Threading.Thread.Sleep(100); }
+        V(faits == 0, "arrêt demandé : plus de téléchargement"); Moteur.Arreter = false;
+
+        // Tous les écrans se dessinent
+        var vues = new[] { new[] { 1040, 680 }, new[] { 1920, 1080 }, new[] { 3840, 2160 } };
+        foreach (var v in vues)
+        {
+            if (v[0] > 3000 && System.IO.Path.DirectorySeparatorChar == '/') continue;   // trop grand pour la bibliothèque de dessin de Linux
+            float ech = Math.Min(1.8f, Math.Min(v[0] / 1040f, v[1] / 680f));
+            using (var d = new Decor(ech, v[0], v[1])) using (var t = new Toile(v[0], v[1])) using (var g = System.Drawing.Graphics.FromImage(t.Image))
+            {
+                for (int i = 0; i < 5; i++) { g.SetClip(d.Scene); d.Dessiner(g, 0, i * 0.03, 0); g.ResetClip(); }
+                var c = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 30; i++) { g.SetClip(d.Scene); d.Dessiner(g, 0, i * 0.03, 0); g.ResetClip(); }
+                Console.WriteLine("     décor " + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image"); 
+                V(!d.Scene.IsEmpty, "décor " + v[0] + " x " + v[1]);
+            }
+        }
     }
 
     static void Zip(string f, string entree)

@@ -23,7 +23,9 @@ Un pilote du fabricant passe avant celui de Windows Update. Les sites de MSI et 
 
 Un pilote sorti depuis moins de 7 jours attend, le temps que ses bugs graves soient connus : il reste à cocher dans « Choisir ». Un périphérique en panne n'attend pas.
 
-Seuls les logiciels de tous les jours sont mis à jour d'office (liste en haut de `Logiciels.cs`). Les autres sont à cocher.
+Seuls les logiciels de tous les jours sont mis à jour d'office (liste en haut de `Logiciels.cs`). Les autres sont à cocher. Une version qui ne peut pas s'installer (refusée par Windows ou par winget) n'est plus cochée d'office : elle attend la version suivante.
+
+Les téléchargements se font à plusieurs, à l'avance (`Reserve.cs`). Les installations restent une par une, pour que deux pilotes ne se gênent pas.
 
 ## Bilan de santé
 
@@ -37,7 +39,7 @@ Seuls les logiciels de tous les jours sont mis à jour d'office (liste en haut d
 
 ## Demander de l'aide
 
-« Aide » prépare un résumé à copier ou à enregistrer. Rien n'est envoyé. Le nom d'utilisateur, le nom du PC et ceux des appareils Bluetooth sont masqués, et la liste des logiciels n'y figure pas.
+« Aide » prépare un résumé à copier ou à enregistrer. Rien n'est envoyé. Le nom d'utilisateur, le nom du PC et ceux des appareils Bluetooth sont masqués, et les logiciels du PC n'y figurent pas, sauf ceux que My Drivers vient de mettre à jour.
 
 ## Sécurité
 
@@ -53,13 +55,14 @@ Avant chaque mise à jour, le pilote en place est copié dans `C:\ProgramData\My
 
 ## Vérification mensuelle et nouvelles versions
 
-« Options », puis « Chercher des mises à jour chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
+« Options », puis « Chercher tout seul chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
 
 L'application compare aussi sa version à `version.txt` de la branche main. Cela ne marche que si le dépôt est public. À chaque sortie, changer ensemble `version.txt`, les deux numéros en haut de `Fenetre.cs` et `app.manifest`.
 
 ## Utilisation
 
 - `MyDrivers.exe` : l'application (droits administrateur nécessaires).
+- F11, ou un double-clic en haut de la fenêtre : plein écran.
 - `MyDrivers.exe --demo` : données fictives, rien n'est installé.
 - `MyDrivers.exe --rapport fichier.txt` : analyse seule, sans fenêtre.
 
@@ -71,7 +74,7 @@ L'application suit la langue de Windows : français, ou anglais pour toutes les 
 
 ## Désinstaller
 
-Décocher « Chercher des mises à jour chaque mois » dans « Options », puis supprimer `MyDrivers.exe` et `C:\ProgramData\MyDrivers` (ce dossier contient aussi les anciens pilotes gardés). Les réglages sont dans la clé de registre `HKCU\Software\My Drivers`.
+Éteindre « Chercher tout seul chaque mois » dans « Options », puis supprimer `MyDrivers.exe` et `C:\ProgramData\MyDrivers` (ce dossier contient aussi les anciens pilotes gardés). Les réglages sont dans la clé de registre `HKCU\Software\My Drivers`.
 
 ## Page de présentation
 

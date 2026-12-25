@@ -42,8 +42,14 @@ namespace MesPilotes
         public bool ACocher;                     // logiciel que tout le monde ne veut pas mettre à jour d'office
         public string Avant = "";                // version actuelle, pour un logiciel
         /// <summary>Jamais installé d'office : à cocher dans « Choisir ».</summary>
-        public bool APart { get { return Firmware || Retire || Recent || ACocher; } }
+        public bool APart { get { return Firmware || Retire || Recent || ACocher || Bloque != ""; } }
+        public string Bloque = "";               // pourquoi cette version n'a pas pu s'installer, si réessayer ne sert à rien
+        public string Cle { get { return (UpdateId != "" ? UpdateId : Source) + "|" + Version; } }
         public object Com;                       // objet IUpdate de Windows
+        public List<MajPilote> Paquets = new List<MajPilote>();   // plusieurs fichiers pour une seule ligne à l'écran
+        public volatile bool Telecharge;
+        public IEnumerable<MajPilote> Morceaux { get { return Paquets.Count > 0 ? Paquets : new List<MajPilote> { this }; } }
+        public bool Pret { get { return Morceaux.All(p => p.Telecharge); } }
         public bool Firmware
         {
             get
@@ -74,7 +80,10 @@ namespace MesPilotes
         public List<Constat> Sante = new List<Constat>();
     }
 
-    public class ResultatMaj { public string Titre = ""; public bool Ok; public bool ARedemarrer; public string Erreur = ""; }
+    /// <summary>Échec qui se répéterait à chaque essai : la même version n'est plus proposée d'office.</summary>
+    public class Refus : InvalidOperationException { public Refus(string raison) : base(raison) { } }
+
+    public class ResultatMaj { public MajPilote Maj; public string Titre = ""; public bool Ok; public bool ARedemarrer; public string Erreur = ""; }
 
     public static class Moteur
     {
@@ -236,6 +245,8 @@ namespace MesPilotes
                     Etat = Etat.Probleme, Detail = Panne(p.Value), Ids = ids[p.Key], DeviceId = p.Key
                 });
 
+            foreach (var c in bruts.Where(c => c.Etat == Etat.Probleme && EstManetteFantome(c.DeviceId) && HidHide()))
+            { c.Etat = Etat.Info; c.Nom = "Xbox Synthetic Gamepad"; c.Detail = L.T("Fausse manette de Windows, bloquée par HidHide. Tes vraies manettes ne sont pas touchées.", "A made-up Windows gamepad, blocked by HidHide. Your real gamepads aren't affected."); }
             a.Pilotes = bruts;
             a.VersionAmd = VersionAmd(); a.VersionChipsetAmd = VersionChipsetAmd(); a.FabricantCarte = fabCarte; a.ModeleCarte = modeleCarte;
             a.Composants.AddRange(Regrouper(bruts));
@@ -258,6 +269,14 @@ namespace MesPilotes
 
         /// <summary>22 = désactivé exprès, 45 = débranché : ce ne sont pas des pannes.</summary>
         public static bool EstUnePanne(int code) { return code != 0 && code != 22 && code != 45; }
+
+        /// <summary>Windows crée une manette virtuelle que le logiciel HidHide empêche de démarrer : rien n'est en panne.</summary>
+        public static bool EstManetteFantome(string id) { return (id ?? "").StartsWith(@"SWD\SYNTHETICGAMEPADENUM\", StringComparison.OrdinalIgnoreCase); }
+
+        static bool HidHide()
+        {
+            try { using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\HidHide")) return k != null; } catch (Exception) { return false; }
+        }
 
         public static string Panne(int code)
         {
@@ -402,7 +421,9 @@ namespace MesPilotes
             Fabricants.Chercher(a, dire);
             Logiciels.Chercher(a, dire);
             Fabricants.Departager(a);
+            Fusionner(a);
             Relier(a, Retour.Lire());
+            Rappeler(a, Historique.Lire());
             Patienter(a, DateTime.Today);
             Marquer(a);
         }
@@ -465,13 +486,78 @@ namespace MesPilotes
             return "";
         }
 
+        /// <summary>Une version déjà refusée n'est plus proposée d'office.</summary>
+        public static void Rappeler(Analyse a, List<Evenement> histoire)
+        {
+            foreach (var m in a.Mises)
+            {
+                var e = histoire.FirstOrDefault(x => x.Cle == m.Cle);   // la plus récente
+                m.Bloque = e != null && !e.Ok && e.Definitif ? e.Raison : "";
+            }
+        }
+
+        /// <summary>Après une installation : la liste et les versions suivent, sans tout analyser de nouveau.</summary>
+        public static void Actualiser(Analyse a, List<ResultatMaj> bilan)
+        {
+            foreach (var m in bilan.Where(b => b.Ok).Select(b => b.Maj))
+            {
+                a.Mises.Remove(m);
+                foreach (var p in m.Appareils)
+                {
+                    string v = PiloteActuel(p.DeviceId)[0]; if (v == "") continue;
+                    p.Version = m.Source == "NVIDIA" ? VersionNvidia(v) : v; p.Date = null; if (p.Etat != Etat.Probleme) a.AJour.UnionWith(p.Ids);
+                    foreach (var c in a.Composants.Where(c => c.Membres.Contains(p) || c.DeviceId == p.DeviceId))
+                    {
+                        var l = c.Membres.Count > 0 ? c.Membres : new List<Composant> { p };
+                        c.Version = l.Select(x => x.Version).OrderBy(x => x, Comparer<string>.Create(Fabricants.Comparer)).First(); c.Date = l.Select(x => x.Date).FirstOrDefault(d => d.HasValue);
+                    }
+                }
+            }
+            Rappeler(a, Historique.Lire());
+            Marquer(a);
+        }
+
+        /// <summary>
+        /// Une seule ligne par mise à jour. Le même fichier est parfois rangé sous plusieurs numéros (il s'installerait deux fois),
+        /// et un groupe d'éléments peut demander plusieurs fichiers de la même version (la même ligne s'afficherait deux fois).
+        /// </summary>
+        public static void Fusionner(Analyse a)
+        {
+            var garde = new List<MajPilote>();
+            foreach (var m in a.Mises)
+            {
+                var meme = m.Mode == ModeInstall.Logiciel ? null : garde.FirstOrDefault(x => x.Mode == m.Mode && (m.Mode == ModeInstall.WindowsUpdate
+                    ? x.HardwareId != "" && x.HardwareId.Equals(m.HardwareId, StringComparison.OrdinalIgnoreCase) && x.Classe == m.Classe && !x.Firmware && !m.Firmware
+                    : x.Url != "" && x.Url.Equals(m.Url, StringComparison.OrdinalIgnoreCase)));
+                if (meme == null) { garde.Add(m); continue; }
+                if (m.Mode != ModeInstall.WindowsUpdate) meme.Ids = meme.Ids.Union(m.Ids, StringComparer.OrdinalIgnoreCase).ToList();
+                else if (m.Date > meme.Date) garde[garde.IndexOf(meme)] = m;   // deux pilotes pour le même périphérique : le plus récent
+            }
+            a.Mises = garde.GroupBy(m =>
+            {
+                var c = m.Firmware || (m.Mode != ModeInstall.Cab && m.Mode != ModeInstall.WindowsUpdate) ? null : Cibles(a, m).FirstOrDefault();
+                return c == null ? (object)m : Tuple.Create(c, m.Mode, m.Mode == ModeInstall.Cab ? m.Version : m.Titre);
+            }).Select(g =>
+            {
+                var l = g.ToList(); var p = l[0];
+                if (l.Count == 1) return p;
+                return new MajPilote
+                {
+                    Titre = p.Titre, HardwareId = p.HardwareId, Classe = p.Classe, UpdateId = p.UpdateId, Source = p.Source, Version = p.Version, Mode = p.Mode, Date = p.Date, Sortie = l.Max(m => m.Sortie),
+                    Taille = l.Sum(m => m.Taille), Ids = l.SelectMany(m => m.Ids).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), Paquets = l
+                };
+            }).ToList();
+        }
+
         /// <summary>Relie chaque pilote proposé aux périphériques qu'il va changer.</summary>
         public static void Relier(Analyse a, List<Sauvegarde> journal)
         {
             foreach (var m in a.Mises)
             {
-                m.Appareils = a.Pilotes.Where(p => m.Mode == ModeInstall.WindowsUpdate ? m.HardwareId != "" && p.Ids.Contains(m.HardwareId, StringComparer.OrdinalIgnoreCase)
-                    : p.Ids.Intersect(m.Ids, StringComparer.OrdinalIgnoreCase).Any()).ToList();
+                foreach (var x in m.Morceaux)
+                    x.Appareils = a.Pilotes.Where(p => x.Mode == ModeInstall.WindowsUpdate ? x.HardwareId != "" && p.Ids.Contains(x.HardwareId, StringComparer.OrdinalIgnoreCase)
+                        : p.Ids.Intersect(x.Ids, StringComparer.OrdinalIgnoreCase).Any()).ToList();
+                if (m.Paquets.Count > 0) m.Appareils = m.Paquets.SelectMany(x => x.Appareils).Distinct().ToList();
                 m.Retire = Retour.DejaRetire(m, journal);
             }
         }
@@ -503,7 +589,7 @@ namespace MesPilotes
         {
             foreach (var c in a.Composants.Where(c => c.Etat == Etat.MiseAJour || c.Etat == Etat.AJour || c.Etat == Etat.AVerifier || c.Etat == Etat.Rien))
             {
-                bool dispo = a.Mises.Any(m => Cibles(a, m).Contains(c));
+                bool dispo = a.Mises.Any(m => m.Bloque == "" && Cibles(a, m).Contains(c));
                 bool verifie = c.Membres.Count > 0 ? c.Membres.All(x => x.Ids.Any(a.AJour.Contains)) : c.Ids.Any(a.AJour.Contains);
                 bool chezFabricant = !Contient(c.Fournisseur, "microsoft") && (
                     (c.Categorie == "Carte graphique" && a.Outils.Any(o => MemeMarque(o.Titre, c.Nom + " " + c.Fournisseur))) ||
@@ -546,67 +632,112 @@ namespace MesPilotes
         public static bool Installer(List<MajPilote> choix, List<ResultatMaj> bilan, Action<string, int> dire, bool jeuxAussi = true)
         {
             bool redemarrer = false; Interrompu = "";
-            dynamic session = null;
-            string dossier = null;
+            string dossier = null; Reserve reserve = null; bool reseauAttendu = false;
             try
             {
+                var directs = choix.SelectMany(m => m.Morceaux).Where(m => m.Mode != ModeInstall.Logiciel).ToList();
+                if (directs.Any(m => m.Mode != ModeInstall.WindowsUpdate)) dossier = Fabricants.DossierProtege();
+                string ou = dossier;
+                reserve = new Reserve(directs, (m, avance) => m.Mode == ModeInstall.WindowsUpdate ? TelechargerWindowsUpdate(m) : Fabricants.Telecharger(m, ou, avance), Place);
                 for (int i = 0; i < choix.Count && !Arreter; i++)
                 {
                     if (i > 0 && (Interrompu = Calme.Raison(jeuxAussi)) != "") break;
                     var m = choix[i];
                     int debut = i * 100 / choix.Count;
-                    var res = new ResultatMaj { Titre = m.Titre };
+                    var res = new ResultatMaj { Maj = m, Titre = m.Titre }; bool definitif = false;
                     bilan.Add(res);
                     Action<string, double> avance = (t, part) => dire(t + " (" + (bilan.Count) + "/" + choix.Count + ") : " + m.Titre, debut + (int)(part * 100 / choix.Count));
-                    Sauvegarde avant = null;
+                    Sauvegarde avant = null; int poses = 0;
                     try
                     {
+                        if (!reseauAttendu && m.Appareils.Any(p => p.Classe.Equals("NET", StringComparison.OrdinalIgnoreCase) || p.Classe.Equals("BLUETOOTH", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            // Internet va couper un instant : on laisse finir les téléchargements.
+                            reseauAttendu = true;
+                            reserve.Attendre(() => avance(L.T("Fin des téléchargements", "Finishing downloads"), 0));
+                        }
                         if (!m.Firmware && m.Mode != ModeInstall.Logiciel)
                         {
                             avance(L.T("Copie de l'ancien pilote", "Copying the older driver"), 0);
                             try { avant = Retour.Preparer(m); } catch (Exception) { }   // sans copie, il reste le point de restauration
                         }
-                        if (m.Mode == ModeInstall.WindowsUpdate)
-                        {
-                            if (session == null) { session = Creer("Microsoft.Update.Session"); session.ClientApplicationID = "MyDrivers"; }
-                            res.ARedemarrer = InstallerWindowsUpdate(session, m, avance);
-                        }
-                        else if (m.Mode == ModeInstall.Logiciel) res.ARedemarrer = Logiciels.Installer(m, avance);
+                        if (m.Mode == ModeInstall.Logiciel) res.ARedemarrer = Logiciels.Installer(m, avance);
                         else
                         {
-                            if (dossier == null) dossier = Fabricants.DossierProtege();
-                            res.ARedemarrer = Fabricants.Installer(m, dossier, avance);
-                            // Un installateur peut finir « sans erreur » sans rien changer : on relit la version.
-                            if (!res.ARedemarrer && !VersionPosee(m)) throw new InvalidOperationException(m.Mode == ModeInstall.Fenetre
-                                ? L.T("Si la fenêtre AMD est encore ouverte, termine-la, puis relance l'analyse.", "If the AMD window is still open, finish it, then scan again.") : L.T("L'installateur s'est terminé, mais la version n'a pas changé. Redémarre puis relance l'analyse.", "The installer finished, but the version didn't change. Restart, then scan again."));
+                            var l = m.Morceaux.ToList(); string rate = "";
+                            for (int k = 0; k < l.Count; k++)
+                            {
+                                int rang = k;
+                                try { res.ARedemarrer |= Poser(l[k], reserve, (t, part) => avance(t, (rang + part) / l.Count)); poses++; }
+                                catch (Exception e) { if (l.Count == 1) throw; definitif |= e is Refus; rate = Message(e); }
+                            }
+                            if (rate != "") throw new InvalidOperationException(L.T("Seulement ", "Only ") + poses + L.T(" fichiers sur ", " of ") + l.Count + L.T(" installés. ", " files installed. ") + rate);
                         }
                         res.Ok = true;
-                        if (avant != null) { var garde = avant; avant = null; try { Retour.Garder(garde); } catch (Exception) { } }
-                        if (res.ARedemarrer) redemarrer = true;
                     }
-                    catch (Exception e) { res.Erreur = Message(e); if (avant != null) Retour.Effacer(avant); }
+                    catch (Exception e) { res.Erreur = Message(e); definitif |= e is Refus; }
+                    if (res.ARedemarrer) redemarrer = true;
+                    // La copie sert dès que quelque chose a changé, même si la suite a échoué.
+                    if (avant != null) if (poses > 0) try { Retour.Garder(avant); } catch (Exception) { } else Retour.Effacer(avant);
                     var cible = m.Appareils.FirstOrDefault();
-                    Historique.Noter(new Evenement { Nom = cible == null ? m.Titre : cible.Nom, Source = m.Source, Avant = cible == null ? m.Avant : cible.Version, Apres = m.Version, Ok = res.Ok, Resultat = res.Ok ? (res.ARedemarrer ? L.T("installé, redémarrage demandé", "installed, restart requested") : L.T("installé", "installed")) : L.T("échec : ", "failed: ") + res.Erreur });
+                    Historique.Noter(new Evenement { Nom = cible == null ? m.Titre : cible.Nom, Source = m.Source, Avant = cible == null ? m.Avant : cible.Version, Apres = m.Version, Cle = m.Cle, Definitif = definitif, Raison = res.Erreur, Ok = res.Ok, Resultat = res.Ok ? (res.ARedemarrer ? L.T("installé, redémarrage demandé", "installed, restart requested") : L.T("installé", "installed")) : L.T("échec : ", "failed: ") + res.Erreur });
                 }
             }
-            finally { if (dossier != null) try { Directory.Delete(dossier, true); } catch (Exception) { } }
+            finally
+            {
+                if (reserve != null) reserve.Dispose();
+                if (dossier != null) try { Directory.Delete(dossier, true); } catch (Exception) { }
+            }
             return redemarrer;
         }
 
-        static bool InstallerWindowsUpdate(dynamic session, MajPilote m, Action<string, double> dire)
+        static bool Place(MajPilote m)
         {
-            dynamic u = m.Com;
+            try { return new DriveInfo(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows))).AvailableFreeSpace > Reserve.Garde + 3 * m.Taille; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>Installe un fichier. Renvoie vrai si un redémarrage est nécessaire.</summary>
+        static bool Poser(MajPilote m, Reserve reserve, Action<string, double> avance)
+        {
+            // Le fichier précédent a pu servir aussi à ce périphérique.
+            if (m.Mode == ModeInstall.Cab && m.Appareils.Count > 0 && m.Appareils.All(p => p.Etat != Etat.Probleme && Posee(m, p))) return false;
+            avance(L.T("Téléchargement", "Downloading"), 0);
+            string f = reserve.Obtenir(m, (r, t) => avance(L.T("Téléchargement", "Downloading") + (r <= 0 ? "" : " (" + Octets(r) + (t > 0 ? L.T(" sur ", " of ") + Octets(t) : "") + ")"), t > 0 ? 0.6 * r / t : 0.3));
+            if (m.Mode == ModeInstall.WindowsUpdate) return InstallerWindowsUpdate(m, avance);
+            bool redemarrer;
+            try { redemarrer = Fabricants.Poser(m, f, avance); } finally { try { Directory.Delete(Path.GetDirectoryName(f), true); } catch (Exception) { } }
+            // Un installateur peut finir « sans erreur » sans rien changer : on relit la version.
+            if (!redemarrer && !VersionPosee(m)) throw new InvalidOperationException(m.Mode == ModeInstall.Fenetre
+                ? L.T("Si la fenêtre AMD est encore ouverte, termine-la, puis relance l'analyse.", "If the AMD window is still open, finish it, then scan again.") : L.T("L'installateur s'est terminé, mais la version n'a pas changé. Redémarre puis relance l'analyse.", "The installer finished, but the version didn't change. Restart, then scan again."));
+            return redemarrer;
+        }
+
+        static dynamic SessionWindowsUpdate() { dynamic s = Creer("Microsoft.Update.Session"); s.ClientApplicationID = "MyDrivers"; return s; }
+
+        static dynamic LotWindowsUpdate(MajPilote m)
+        {
+            dynamic u = m.Com, lot = Creer("Microsoft.Update.UpdateColl");
             if (!(bool)u.EulaAccepted) u.AcceptEula();
-            dynamic lot = Creer("Microsoft.Update.UpdateColl");
             lot.Add(u);
-            dire(L.T("Téléchargement", "Downloading"), 0);
-            dynamic tele = session.CreateUpdateDownloader();
-            tele.Updates = lot;
+            return lot;
+        }
+
+        /// <summary>Windows garde le fichier de son côté : rien à rendre.</summary>
+        static string TelechargerWindowsUpdate(MajPilote m)
+        {
+            dynamic tele = SessionWindowsUpdate().CreateUpdateDownloader();
+            tele.Updates = LotWindowsUpdate(m);
             dynamic rt = tele.Download();
             if ((int)rt.ResultCode != 2) throw new InvalidOperationException(L.T("Téléchargement impossible ", "Download failed ") + Hex((int)rt.GetUpdateResult(0).HResult));
+            return "";
+        }
+
+        static bool InstallerWindowsUpdate(MajPilote m, Action<string, double> dire)
+        {
             dire(L.T("Installation", "Installing"), 0.5);
-            dynamic inst = session.CreateUpdateInstaller();
-            inst.Updates = lot;
+            dynamic inst = SessionWindowsUpdate().CreateUpdateInstaller();
+            inst.Updates = LotWindowsUpdate(m);
             dynamic ri = inst.Install();
             dynamic detail = ri.GetUpdateResult(0);
             if ((int)detail.ResultCode != 2 && (int)detail.ResultCode != 3) throw new InvalidOperationException(L.T("Installation refusée par Windows ", "Installation refused by Windows ") + Hex((int)detail.HResult));
@@ -617,11 +748,13 @@ namespace MesPilotes
         {
             if (m.Chipset) return Fabricants.Comparer(VersionChipsetAmd(), m.Version) >= 0;
             if (m.Source == "AMD") return Fabricants.Comparer(VersionAmd(), m.Version) >= 0;
-            return m.Appareils.Any(p =>
-            {
-                string v = PiloteActuel(p.DeviceId)[0];
-                return v != "" && Fabricants.Comparer(m.Source == "NVIDIA" ? VersionNvidia(v) : v, m.Version) >= 0;
-            });
+            return m.Appareils.Any(p => Posee(m, p));
+        }
+
+        static bool Posee(MajPilote m, Composant p)
+        {
+            string v = PiloteActuel(p.DeviceId)[0];
+            return v != "" && Fabricants.Comparer(m.Source == "NVIDIA" ? VersionNvidia(v) : v, m.Version) >= 0;
         }
 
         /// <summary>Version et fichier INF en place, lus dans le registre : WMI donne parfois l'ancien état juste après une installation.</summary>
@@ -644,7 +777,8 @@ namespace MesPilotes
             if (h == 0x8024402C || h == 0x80240438 || h == 0x8024401C || h == 0x80072EE7 || h == 0x80072EE2 || h == 0x80072EFD) return L.T("Windows Update est injoignable. Vérifie la connexion Internet.", "Can't reach Windows Update. Check your internet connection.");
             if (h == 0x80070422) return L.T("Le service Windows Update est désactivé sur ce PC.", "The Windows Update service is turned off on this PC.");
             if (h == 0x80240016) return L.T("Une autre installation est en cours. Réessaie dans quelques minutes.", "Another installation is running. Try again in a few minutes.");
-            return e.Message.Trim() + " " + Hex(e.HResult);
+            // Les codes en 0x8013 disent seulement « erreur dans un programme .NET » : ils n'aident personne.
+            return e.Message.Trim() + (h >> 16 == 0x8013 ? "" : " " + Hex(e.HResult));
         }
 
         // ---------------------------------------------------------------- Rapport
@@ -658,7 +792,7 @@ namespace MesPilotes
                 case Etat.AVerifier: return L.T("Non vérifié", "Not checked");
                 case Etat.AJour: return L.T("À jour (vérifié)", "Up to date (checked)");
                 case Etat.Rien: return L.T("Rien à installer", "Nothing to install");
-                default: return "";
+                default: return c.Detail;
             }
         }
 
@@ -677,9 +811,9 @@ namespace MesPilotes
             if (a.Sante.Count > 0) { s.AppendLine(); s.AppendLine(L.T("Santé du PC :", "PC health:")); foreach (var c in a.Sante) s.AppendLine((c.Niveau == Niveau.Bon ? "- " : c.Niveau == Niveau.Inconnu ? "? " : "! ") + c.Titre + ". " + c.Texte); }
             var pilotes = a.Mises.Where(m => m.Mode != ModeInstall.Logiciel).ToList();
             s.AppendLine(); s.AppendLine(L.T("Pilotes à installer : ", "Drivers to install: ") + pilotes.Count);
-            foreach (var m in pilotes) s.AppendLine("- " + m.Titre + " [" + L.Nom(m.Source) + "]" + (m.Recent ? L.T(", tout juste sorti", ", just released") : ""));
+            foreach (var m in pilotes) s.AppendLine("- " + m.Titre + " [" + L.Nom(m.Source) + "]" + (m.Bloque != "" ? L.T(", refusé : ", ", refused: ") + m.Bloque : m.Recent ? L.T(", tout juste sorti", ", just released") : ""));
             // La liste des logiciels en dit long sur quelqu'un : seulement leur nombre.
-            s.AppendLine(L.T("Logiciels à mettre à jour : ", "Apps to update: ") + (a.Mises.Count - pilotes.Count));
+            s.AppendLine(L.T("Logiciels à mettre à jour : ", "Apps to update: ") + (a.Mises.Count - pilotes.Count) + (a.Mises.Any(m => m.ACocher) ? L.T(", dont à cocher soi-même : ", ", of which to tick yourself: ") + a.Mises.Count(m => m.ACocher) : ""));
             foreach (var t in a.Avertissements) s.AppendLine("! " + t);
             if (a.ErreurWindowsUpdate != "") s.AppendLine("Windows Update : " + a.ErreurWindowsUpdate);
             var j = Retour.Lire();
