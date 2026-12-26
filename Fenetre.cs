@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Updates the drivers and apps of a Windows PC")]
-[assembly: AssemblyVersion("2.8.0.0")]
-[assembly: AssemblyFileVersion("2.8.0.0")]
+[assembly: AssemblyVersion("2.8.1.0")]
+[assembly: AssemblyFileVersion("2.8.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -839,12 +839,12 @@ namespace MesPilotes
         }
 
         /// <summary>Une page vide avec son titre ; rend la liste à remplir.</summary>
-        FlowLayoutPanel Page(string titre, int large = 0)
+        FlowLayoutPanel Page(string titre, int large = 0, int marge = 0)
         {
             if (montee < 1) choix.Visible = false;
             while (choix.Controls.Count > 0) choix.Controls[0].Dispose();
             var t = Texte(titre, "Barlow Medium", 34, Decor.Ivoire, 0); t.Location = new Point(P(Bord) - P(1), P(8)); choix.Controls.Add(t);
-            return Defile(P(Bord), (large > 0 ? large : Droite - P(Bord)) + P(Defileur.PlaceBarre));
+            return Defile(P(Bord), (large > 0 ? large : Droite - P(Bord)) + P(Defileur.PlaceBarre), marge);
         }
 
         void Fermer() { ecran = null; depuisOptions = false; coches.Clear(); Descendre(); Placer(); Rafraichir(); }
@@ -953,9 +953,9 @@ namespace MesPilotes
         }
 
         /// <summary>Une liste qui défile, entre le titre et les commandes du bas.</summary>
-        FlowLayoutPanel Defile(int x, int l)
+        FlowLayoutPanel Defile(int x, int l, int marge = 0)
         {
-            int haut = P(8 + 34 + 34), bas = choix.Height - P(34 + 34 + 21);
+            int haut = P(8 + 34 + 34), bas = choix.Height - P(34 + 34 + 21) - marge;
             var d = new Defileur(ech, new Rectangle(x, haut, l, bas - haut)); choix.Controls.Add(d);
             return d.Liste;
         }
@@ -969,7 +969,7 @@ namespace MesPilotes
             var installer = new Bouton(ech, Bouton.Genre.Plein, L.T("Installer", "Install")) { Visible = !rien };
             if (!rien)
             {
-                var gauche = Page(L.T("Décoche ce que tu ne veux pas", "Untick what you don't want"), gaucheL);
+                var gauche = Page(L.T("Décoche ce que tu ne veux pas", "Untick what you don't want"), gaucheL, P(21));   // les grands boutons montent plus haut : la liste s'arrête avant
                 foreach (var m in analyse.Mises)
                 {
                     var c = Moteur.Cibles(analyse, m).FirstOrDefault();
@@ -982,7 +982,7 @@ namespace MesPilotes
                 if (analyse.Mises.Any(m => m.Firmware)) { var n = Texte(L.T("Laisse un firmware décoché si tu ne sais pas ce que c'est : une erreur peut bloquer le PC.", "Leave firmware unticked if you don't know what it is: a mistake can stop the PC from working."), "Barlow", 15, Orange, gauche.Width); n.Margin = new Padding(0, P(21), 0, P(8)); gauche.Controls.Add(n); }
                 installer.Enabled = lignes.Any(x => x.Checked);
             }
-            var droite = rien ? Page(L.T("Ton PC", "Your PC"), total) : Defile(P(Bord) + gaucheL + P(34), total - gaucheL - P(34) + P(Defileur.PlaceBarre));
+            var droite = rien ? Page(L.T("Ton PC", "Your PC"), total) : Defile(P(Bord) + gaucheL + P(34), total - gaucheL - P(34) + P(Defileur.PlaceBarre), P(21));
             int large = droite.Width;
             var pc = Texte(analyse.Ordinateur + "\n" + analyse.Windows, "Barlow", 15, Gris, large); pc.Margin = new Padding(0, P(13), 0, P(21)); droite.Controls.Add(pc);
             foreach (var c in analyse.Composants.Where(c => c.Etat != Etat.MiseAJour))

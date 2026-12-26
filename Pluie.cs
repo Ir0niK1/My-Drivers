@@ -97,6 +97,16 @@ namespace MesPilotes
             }
         }
 
+        float Pente(int e) { return e > 0 && e + 1 < eau.Length ? eau[e - 1] - eau[e + 1] : 0; }
+
+        /// <summary>La couleur de la petite vue à cet endroit, fondue entre les quatre points voisins.</summary>
+        static int Lire(int[] petite, int pl, int ph, float x, float y)
+        {
+            x = Math.Max(0, Math.Min(pl - 1.01f, x)); y = Math.Max(0, Math.Min(ph - 1.01f, y));
+            int cx = (int)x, cy = (int)y, p = cy * pl + cx, fx = (int)((x - cx) * 256);
+            return Film.Entre(Film.Entre(petite[p], petite[p + 1], fx), Film.Entre(petite[p + pl], petite[p + pl + 1], fx), (int)((y - cy) * 256));
+        }
+
         /// <summary>Là où une goutte vient de couler, le verre est mouillé : la ville y est étalée, floue et un peu plus lumineuse.</summary>
         void Voile(int[] vue, int[] petite, int pl, int ph, int bas)
         {
@@ -105,15 +115,16 @@ namespace MesPilotes
                 for (int cx = 0; cx < Math.Min(el, pl) - 1; cx++)
                 {
                     int e = cy * el + cx; float e1 = eau[e], e2 = eau[e + 1], e3 = eau[e + el], e4 = eau[e + el + 1];
-                    if (e1 + e2 + e3 + e4 < 0.08f) continue;
-                    // La pente du film d'eau dévie la lumière, comme une vaguelette.
-                    int px = Math.Max(0, Math.Min(pl - 2, cx + (int)((e1 + e3 - e2 - e4) * 7))), py = Math.Max(0, Math.Min(ph - 2, Math.Min(cy + 5, (bas + 3) / 4 - 2))), p = py * pl + px;
+                    if (e1 + e2 + e3 + e4 < 0.08f) continue;   // trop peu d'eau pour se voir
+                    // La pente du film d'eau dévie la lumière, comme une vaguelette. Elle est lissée d'un point à l'autre : sans ça, la traînée se découpe en marches.
+                    float g1 = Pente(e), g2 = Pente(e + 1), g3 = Pente(e + el), g4 = Pente(e + el + 1);
                     for (int j = 0; j < 4; j++)
                         for (int i = 0; i < 4; i++)
                         {
                             int x = cx * 4 + i, y = cy * 4 + j; if (x >= l || y >= bas) continue;
-                            float w = ((e1 * (4 - i) + e2 * i) * (4 - j) + (e3 * (4 - i) + e4 * i) * j) / 16;
-                            int c = Film.Entre(Film.Entre(petite[p], petite[p + 1], i * 64), Film.Entre(petite[p + pl], petite[p + pl + 1], i * 64), j * 64), k = y * l + x;
+                            float w = ((e1 * (4 - i) + e2 * i) * (4 - j) + (e3 * (4 - i) + e4 * i) * j) / 16; if (w < 0.02f) continue;
+                            float pente = ((g1 * (4 - i) + g2 * i) * (4 - j) + (g3 * (4 - i) + g4 * i) * j) / 16;
+                            int c = Lire(petite, pl, Math.Min(ph, (bas + 3) / 4), cx + i / 4f + pente * 5, cy + 5 + j / 4f), k = y * l + x;
                             int haut = (c >> 3) & 0x1F1F1F;   // un peu plus lumineux ; la vue ne dépasse jamais 228 par couleur
                             vue[k] = Film.Entre(vue[k], (c & 0xFFFFFF) - ((c >> 4) & 0x0F0F0F) + haut, (int)(w * 200));
                         }
@@ -128,28 +139,32 @@ namespace MesPilotes
         public void Dessiner(int[] vue, int[] petite, int pl, int ph, int bas)
         {
             Voile(vue, petite, pl, ph, bas);
-            foreach (var g in gouttes)
+            const int bandes = 8;
+            Parallel.For(0, bandes, b =>
             {
-                float rx = g.R * (g.Coule ? 0.94f : 1.04f + 0.22f * g.Biais), ry = g.R * g.Long * (g.Coule ? 1 : 1 - 0.18f * g.Biais), champ = 7 * g.R + 26 * u;
-                int x0 = Math.Max(0, (int)(g.X - rx - 1)), x1 = Math.Min(l - 1, (int)(g.X + rx + 1)), y0 = Math.Max(0, (int)(g.Y - ry - 1)), y1 = Math.Min(bas - 1, (int)(g.Y + ry + 1));
-                float penche = g.Coule ? 0 : g.Biais * 0.55f;
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        float nx = (x - g.X) / rx, ny = (y - g.Y) / ry, d = nx * nx + ny * ny + penche * nx * ny;
-                        if (g.Coule && ny < 0) d += nx * nx * -ny * 0.9f;   // plus étroite en haut
-                        if (d >= 1) continue;
-                        float couvre = Math.Min(1, (1 - d) * g.R * 0.62f + 0.12f);
-                        int sx = (int)((g.X - nx * champ) / 4), sy = (int)((g.Y - ny * champ * 0.8f) / 4);
-                        sx = sx < 0 ? Math.Min(pl - 1, -sx) : sx >= pl ? Math.Max(0, 2 * pl - 2 - sx) : sx; sy = sy < 0 ? Math.Min(ph - 1, -sy) : sy >= ph ? Math.Max(0, 2 * ph - 2 - sy) : sy;
-                        int c = petite[sy * pl + sx], i = y * l + x;
-                        float ombre = 1.75f - 1.5f * d * d;                                   // le bord d'une goutte est sombre
-                        float ex = nx + 0.34f, ey = ny + 0.42f, point = 1 - (ex * ex + ey * ey) * 15;     // et un point brille en haut à gauche
-                        float eclat = point > 0 && g.R > 1.6f * u ? point * 80 : 0, bord = ny > 0 ? ny * d * 30 : 0;   // le bas ramasse la lumière du ciel
-                        int r = (int)((c >> 16 & 255) * ombre + eclat + bord * 1.1f), v = (int)((c >> 8 & 255) * ombre + eclat + bord), b = (int)((c & 255) * ombre + eclat + bord * 0.95f);
-                        vue[i] = Film.Entre(vue[i], (r > 255 ? 255 : r) << 16 | (v > 255 ? 255 : v) << 8 | (b > 255 ? 255 : b), (int)(couvre * 256));
-                    }
-            }
+                foreach (var g in gouttes)
+                {
+                    float rx = g.R * (g.Coule ? 0.94f : 1.04f + 0.22f * g.Biais), ry = g.R * g.Long * (g.Coule ? 1 : 1 - 0.18f * g.Biais), champ = 7 * g.R + 26 * u;
+                    int x0 = Math.Max(0, (int)(g.X - rx - 1)), x1 = Math.Min(l - 1, (int)(g.X + rx + 1)), y0 = Math.Max(bas * b / bandes, (int)(g.Y - ry - 1)), y1 = Math.Min(bas * (b + 1) / bandes - 1, (int)(g.Y + ry + 1));
+                    float penche = g.Coule ? 0 : g.Biais * 0.55f;
+                    for (int y = y0; y <= y1; y++)
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            float nx = (x - g.X) / rx, ny = (y - g.Y) / ry, d = nx * nx + ny * ny + penche * nx * ny;
+                            if (g.Coule && ny < 0) d += nx * nx * -ny * 0.9f;   // plus étroite en haut
+                            if (d >= 1) continue;
+                            float couvre = Math.Min(1, (1 - d) * g.R * 0.62f + 0.12f);
+                            float sx = (g.X - nx * champ) / 4, sy = (g.Y - ny * champ * 0.8f) / 4;
+                            sx = sx < 0 ? -sx : sx >= pl ? 2 * pl - 2 - sx : sx; sy = sy < 0 ? -sy : sy >= ph ? 2 * ph - 2 - sy : sy;   // au bord, la vue se replie comme dans un miroir
+                            int c = Lire(petite, pl, ph, sx, sy), i = y * l + x;
+                            float ombre = 1.75f - 1.5f * d * d;                                   // le bord d'une goutte est sombre
+                            float ex = nx + 0.34f, ey = ny + 0.42f, point = 1 - (ex * ex + ey * ey) * 15;     // et un point brille en haut à gauche
+                            float eclat = point > 0 && g.R > 1.6f * u ? point * 80 : 0, bord = ny > 0 ? ny * d * 30 : 0;   // le bas ramasse la lumière du ciel
+                            int r = (int)((c >> 16 & 255) * ombre + eclat + bord * 1.1f), v = (int)((c >> 8 & 255) * ombre + eclat + bord), bl = (int)((c & 255) * ombre + eclat + bord * 0.95f);
+                            vue[i] = Film.Entre(vue[i], (r > 255 ? 255 : r) << 16 | (v > 255 ? 255 : v) << 8 | (bl > 255 ? 255 : bl), (int)(couvre * 256));
+                        }
+                }
+            });
         }
     }
 }

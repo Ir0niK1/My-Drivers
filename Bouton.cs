@@ -107,7 +107,7 @@ namespace MesPilotes
             }
             else if (c > 0)
                 using (var b = new SolidBrush(Fondu(Color.FromArgb((int)((Style == Genre.Fermer ? 225 : 34) * c), Style == Genre.Fermer ? Color.FromArgb(196, 43, 58) : Decor.Ivoire)))) g.FillRectangle(b, 0, 0, Width, Height);
-            if (!Enabled) encre = Color.FromArgb(120, encre);
+            if (!Enabled) encre = Style == Genre.Plein ? Color.FromArgb(159, 176, 179) : Color.FromArgb(120, encre);
             encre = Fondu(encre);
 
             if (Style >= Genre.Reduire) Fenetrage(g, encre);

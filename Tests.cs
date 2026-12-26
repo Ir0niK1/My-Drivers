@@ -371,7 +371,7 @@ static class Tests
                 Action<int, bool> images = (n, tout) => { for (int i = 0; i < n; i++) { mo.Route++; d.Avancer(0.03f, 1, 0, mo.Route); d.Dessiner(t, mo, tout); } };
                 images(5, true);
                 var c = System.Diagnostics.Stopwatch.StartNew(); images(30, false);
-                Console.WriteLine("     décor " + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image, " + Environment.ProcessorCount + " cœurs");
+                Console.WriteLine("::notice title=Decor::" + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image, " + Environment.ProcessorCount + " cœurs");
                 V(!d.Scene(0).IsEmpty && d.Scene(1).Height < d.Scene(0).Height && t.Image.GetPixel(v[0] / 2, v[1] - 5).ToArgb() == Decor.Bord.ToArgb(), "décor " + v[0] + " x " + v[1]);
             }
         }
