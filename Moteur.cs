@@ -16,6 +16,7 @@ namespace MesPilotes
     {
         public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "", Inf = "", DeviceId = "";
         public Outil Chez;                       // où regarder quand My Drivers ne peut pas vérifier lui-même
+        public bool Publie;                      // au moins aussi récent que la version publiée chez Microsoft pour ce modèle
         public bool Identifie;                   // appareil sans pilote, nommé d'après ses numéros
         public DateTime? Date;
         public Etat Etat = Etat.Info;
@@ -67,7 +68,7 @@ namespace MesPilotes
     /// <summary>L'outil ou la page officielle d'un fabricant.</summary>
     public class Outil
     {
-        public string Titre = "", Explication = "", Bouton = "", Programme = "", Arguments = "", Marque = "";
+        public string Titre = "", Explication = "", Bouton = "", Programme = "", Arguments = "", Marque = "", Modele = "";
     }
 
     public class Analyse
@@ -78,6 +79,7 @@ namespace MesPilotes
         public List<Composant> Composants = new List<Composant>();
         public List<Composant> Pilotes = new List<Composant>();          // un par périphérique, avant regroupement
         public HashSet<string> AJour = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // déjà à la dernière version du fabricant
+        public HashSet<string> Publies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // au moins aussi récents que la version publiée chez Microsoft pour ce modèle
         public List<string> Avertissements = new List<string>();
         public List<MajPilote> Mises = new List<MajPilote>();
         public List<Outil> Outils = new List<Outil>();
@@ -364,9 +366,12 @@ namespace MesPilotes
             bool marque = Contient(fabPc, "dell", "alienware", "hewlett", "lenovo", "acer") || Regex.IsMatch(fabPc ?? "", @"\bHP\b", RegexOptions.IgnoreCase);
             string fab = marque ? fabPc : (string.IsNullOrEmpty(fabCarte) ? fabPc : fabCarte);
             string cherche = L.T("Cherche « ", "Search for “") + (marque ? modelePc : modeleCarte) + L.T(" » : BIOS, chipset, son, réseau.", "”: BIOS, chipset, sound, network.");
-            Func<string, string, string, Outil> p = (m, titre, url) => Page(m, titre, cherche, url);
-            if (Contient(fab, "micro-star", "msi")) return p("MSI", L.T("Carte mère MSI", "MSI motherboard"), "https://www.msi.com/support/download");
-            if (Contient(fab, "asus")) return p("ASUS", "ASUS", "https://www.asus.com/support/download-center/");
+            string modele = Regex.Replace((marque ? modelePc : modeleCarte) ?? "", @"\s*\(MS-\w+\)\s*$", "", RegexOptions.IgnoreCase).Trim();
+            Func<string, string, string, Outil> p = (m, titre, url) => { var o = Page(m, titre, cherche, url); o.Modele = modele; return o; };
+            // Le modèle exact mène droit à sa page. « MS-7D99 » est un numéro interne : il n'a pas de page.
+            bool precis = !marque && Regex.IsMatch(modele, @"^[A-Za-z0-9][A-Za-z0-9 \-]{3,}$") && !Regex.IsMatch(modele, @"^MS-", RegexOptions.IgnoreCase);
+            if (Contient(fab, "micro-star", "msi")) return p("MSI", L.T("Carte mère MSI", "MSI motherboard"), precis ? "https://www.msi.com/Motherboard/" + Regex.Replace(modele, " +", "-") + "/support" : "https://www.msi.com/support/download");
+            if (Contient(fab, "asus")) return p("ASUS", "ASUS", precis ? "https://www.asus.com/supportonly/" + Uri.EscapeDataString(modele.ToLowerInvariant()) + "/helpdesk_download/" : "https://www.asus.com/support/download-center/");
             if (Contient(fab, "gigabyte")) return p("Gigabyte", L.T("Carte mère Gigabyte", "Gigabyte motherboard"), "https://www.gigabyte.com/Support");
             if (Contient(fab, "asrock")) return p("ASRock", L.T("Carte mère ASRock", "ASRock motherboard"), "https://www.asrock.com/support/index.asp");
             if (Contient(fab, "dell", "alienware")) return p("Dell", "PC Dell", "https://www.dell.com/support/home");
@@ -422,7 +427,7 @@ namespace MesPilotes
         public static void ChercherMises(Analyse a, Action<string> dire)
         {
             dire(L.T("Recherche des pilotes sur Windows Update (quelques minutes parfois)…", "Looking for drivers on Windows Update (sometimes a few minutes)…"));
-            a.Mises.Clear(); a.AJour.Clear(); a.Avertissements.Clear(); a.ErreurWindowsUpdate = "";
+            a.Mises.Clear(); a.AJour.Clear(); a.Publies.Clear(); a.Avertissements.Clear(); a.ErreurWindowsUpdate = "";
             try
             {
                 dynamic session = Creer("Microsoft.Update.Session");
@@ -615,7 +620,8 @@ namespace MesPilotes
                 var l = c.Membres.Count > 0 ? c.Membres : new List<Composant> { c };
                 bool deWindows = l.All(FourniParWindows), verifie = l.All(x => x.Ids.Any(a.AJour.Contains) || FourniParWindows(x)) && !deWindows;
                 bool aVoir = new[] { "Carte graphique", "Réseau", "Bluetooth", "Son", "Chipset et carte mère" }.Contains(c.Categorie);
-                var chez = !dispo && !verifie && !deWindows && aVoir ? ChezQui(a, c) : null;
+                c.Publie = !dispo && !verifie && !deWindows && l.All(x => x.Ids.Any(a.Publies.Contains) || x.Ids.Any(a.AJour.Contains) || FourniParWindows(x));
+                var chez = !dispo && !verifie && !deWindows && !c.Publie && aVoir ? ChezQui(a, c) : null;
                 c.Etat = dispo ? Etat.MiseAJour : verifie ? Etat.AJour : deWindows ? Etat.Windows : chez != null ? Etat.AVerifier : Etat.Rien;
                 if (c.Etat == Etat.AVerifier) c.Chez = chez;
             }
@@ -627,6 +633,20 @@ namespace MesPilotes
         public static bool FourniParWindows(Composant c)
         {
             return Contient(c.Fournisseur, "microsoft") || (c.Inf != "" && !c.Inf.StartsWith("oem", StringComparison.OrdinalIgnoreCase)) || (c.Date == new DateTime(2006, 6, 21) && c.Version.StartsWith("10.0."));
+        }
+
+        /// <summary>Quoi chercher sur le site du fabricant : le modèle, la rubrique et la version à comparer.</summary>
+        public static string Guide(Composant c)
+        {
+            string r = c.Categorie == "Son" ? "Audio" : c.Categorie == "Bluetooth" ? "Bluetooth" : c.Categorie == "Réseau" ? (Contient(c.Nom, "wi-fi", "wifi", "wireless", "802.11") ? "Wi-Fi" : "LAN") : c.Categorie == "Chipset et carte mère" ? "Chipset" : "";
+            string debut = c.Etat == Etat.Probleme ? L.T("Il manque un pilote à ce composant.", "This component has no driver.")
+                : L.T("Si tout marche, tu n'as rien à faire. My Drivers n'a rien trouvé de plus récent, mais ne peut pas vérifier chez ", "If everything works, there's nothing to do. My Drivers found nothing newer, but can't check with ") + c.Chez.Marque + ".";
+            var s = new List<string>();
+            s.Add(c.Chez.Modele == "" ? L.T("Cherche le modèle de ton PC.", "Search for your PC model.") : L.T("Vérifie que la page est bien celle de « ", "Make sure the page is for “") + c.Chez.Modele + L.T(" ». Sinon, cherche ce nom.", "”. If not, search for that name."));
+            s.Add(L.T("Ouvre « Pilotes » (Drivers)", "Open “Drivers”") + (r == "" ? "." : L.T(", puis la rubrique « ", ", then the “") + r + L.T(" ».", "” section.")));
+            s.Add(c.Etat == Etat.Probleme || c.Version == "" ? L.T("Télécharge le plus récent.", "Download the latest one.")
+                : L.T("Tu as la version ", "You have version ") + c.Version + (TexteDate(c) == "" ? "" : L.T(" du ", " from ") + TexteDate(c)) + L.T(". Ne télécharge que si la leur est plus récente.", ". Only download if theirs is newer."));
+            return debut + "\n\n" + string.Join("\n", s.Select((x, i) => (i + 1) + ". " + x));
         }
 
         /// <summary>L'outil officiel qui s'occupe de ce composant : le fabricant de la puce s'il en a un, sinon celui de la carte mère ou du PC.</summary>
@@ -830,7 +850,7 @@ namespace MesPilotes
                 case Etat.AVerifier: return c.Chez == null ? L.T("Rien de plus récent trouvé", "Nothing newer found") : L.T("À voir chez ", "Check with ") + c.Chez.Marque;
                 case Etat.Windows: return L.T("Fourni par Windows, rien à faire", "Comes with Windows, nothing to do");
                 case Etat.AJour: return L.T("À jour (vérifié)", "Up to date (checked)");
-                case Etat.Rien: return L.T("Rien de plus récent trouvé", "Nothing newer found");
+                case Etat.Rien: return c.Publie ? L.T("Aussi récent que chez Microsoft, rien à faire", "As recent as Microsoft's, nothing to do") : L.T("Rien de plus récent trouvé", "Nothing newer found");
                 default: return c.Detail;
             }
         }

@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("My Drivers")]
 [assembly: AssemblyProduct("My Drivers")]
 [assembly: AssemblyDescription("Updates the drivers and apps of a Windows PC")]
-[assembly: AssemblyVersion("2.9.0.0")]
-[assembly: AssemblyFileVersion("2.9.0.0")]
+[assembly: AssemblyVersion("2.9.1.0")]
+[assembly: AssemblyFileVersion("2.9.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MesPilotes
@@ -848,7 +848,7 @@ namespace MesPilotes
             Rangee(liste, L.T("Plein écran", "Full screen"), L.T("Aussi avec la touche F11 ou un double-clic en haut de la fenêtre.", "Also with F11 or a double-click at the top of the window."), Clair, ecranPlein, Icone.PleinEcran);
             Rangee(liste, L.T("Musique", "Music"), musique.Fichier == "" ? L.T("Aucun fichier choisi. Elle se lance pendant les mises à jour.", "No file chosen. It plays during updates.") : Path.GetFileNameWithoutExtension(musique.Fichier), Clair,
                 Lien(L.T("Choisir un fichier", "Choose a file"), () => { if (ChoisirMusique()) Options(); }), Icone.Note);
-            Rangee(liste, L.T("Langue", "Language"), L.T("My Drivers est en français.", "My Drivers is in English."), Clair, Lien(L.Anglais ? "Français" : "English", () => { ChangerLangue(); Fermer(); Lancer(); }), Icone.Langue);
+            Rangee(liste, L.T("Langue", "Language"), L.T("My Drivers est en français. Changer relance une courte analyse.", "My Drivers is in English. Changing it runs a short scan again."), Clair, Lien(L.Anglais ? "Français" : "English", () => { ChangerLangue(); Fermer(); Lancer(); }), Icone.Langue);
             if (analyse != null || Anciens().Count > 0 || Historique.Lire().Count > 0) Groupe(liste, L.T("Ton PC", "Your PC"));
             if (analyse != null) Rangee(liste, L.T("Fiche de mon PC", "My PC sheet"), L.T("Tous tes composants, à copier pour demander de l'aide ou vendre le PC.", "All your components, to copy when asking for help or selling the PC."), Clair, Vers(() => { precedent = Options; EcranFiche(); }), Icone.Fiche);
             var amd = analyse == null || analyse.Graphique != null || !analyse.Composants.Any(c => c.Categorie == "Carte graphique" && c.Nom.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0) ? null : new Outil { Programme = "explorer.exe", Arguments = "\"https://www.amd.com/en/resources/support-articles/faqs/GPU-601.html\"" };
@@ -1096,6 +1096,13 @@ namespace MesPilotes
             return d.Liste;
         }
 
+        /// <summary>Avant d'ouvrir le site du fabricant, dit quoi y chercher.</summary>
+        Bouton Guider(Composant c)
+        {
+            if (analyse.SiteFabricant == null || c.Chez.Marque != analyse.SiteFabricant.Marque) return Ouvrir(c.Chez);
+            return Lien(L.T("Vérifier", "Check"), () => { if (Demander(Court(c.Nom), Moteur.Guide(c), L.T("Ouvrir ", "Open ") + c.Chez.Marque, L.T("Laisser comme ça", "Leave it"))) Essayer(() => Moteur.Ouvrir(c.Chez)); });
+        }
+
         Bouton Ouvrir(Outil o) { return Lien(o.Bouton, () => Essayer(() => Moteur.Ouvrir(o))); }
 
         void Choisir()
@@ -1139,7 +1146,7 @@ namespace MesPilotes
             foreach (var c in analyse.Composants.Where(c => c.Etat != Etat.MiseAJour))
             {
                 if (c.Chez != null) montres.Add(c.Chez);
-                Rangee(droite, Court(c.Nom), string.Join(", ", new[] { c.Version, Moteur.TexteDate(c), Moteur.TexteEtat(c) }.Where(x => x != "")), Teinte(c), c.Chez == null ? null : Ouvrir(c.Chez), Icones.De(c.Categorie), L.Nom(c.Categorie));
+                Rangee(droite, Court(c.Nom), string.Join(", ", new[] { c.Version, Moteur.TexteDate(c), Moteur.TexteEtat(c) }.Where(x => x != "")), Teinte(c), c.Chez == null ? null : Guider(c), Icones.De(c.Categorie), L.Nom(c.Categorie));
             }
             var autres = analyse.Outils.Where(o => !montres.Contains(o)).ToList();
             if (autres.Count > 0) Groupe(droite, L.T("Outils officiels", "Official tools"));
@@ -1244,7 +1251,6 @@ namespace MesPilotes
             a.Superflus = new List<PiloteRange> { new PiloteRange { Fournisseur = "NVIDIA", Version = "32.0.15.6192", Taille = 1100L << 20 }, new PiloteRange { Fournisseur = "NVIDIA", Version = "32.0.15.5612", Taille = 1050L << 20 } };
             var gpu = a.Composants.First(x => x.Ids.Contains("GPU")); gpu.Classe = "DISPLAY";
             a.Releve.Add(Enquete.Dire(new Plantage { Code = 0x116, Fichier = "nvlddmkm.sys", Direct = true, Date = new DateTime(2026, 12, 25, 20, 4, 0), Appareil = gpu }, a, Anciens()));
-            a.AJour.Add("LAN");
             a.Outils = Moteur.OutilsPour("Micro-Star International Co., Ltd.", "MS-7D43", "Micro-Star International Co., Ltd.", "B660M (exemple)", "Intel(R) Core(TM) i5-12400F", a.Composants);
             Moteur.Marquer(a);
             a.Sante = Sante.Ranger(a.Releve.Concat(new[] { Menage.Bilan(a.Superflus) }));

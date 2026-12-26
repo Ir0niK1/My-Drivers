@@ -35,7 +35,7 @@ Les images viennent du mode démonstration (`--demo`).
 | Windows Update | Le reste | Silencieuse |
 | winget (outil officiel de Windows) | Logiciels : navigateurs, Steam, VLC... | Silencieuse |
 
-Un pilote du fabricant passe avant celui de Windows Update. Les sites de MSI et de Gigabyte refusent les applications : My Drivers ouvre alors leur outil officiel ou leur page, surtout pour le son.
+Un pilote du fabricant passe avant celui de Windows Update. Les sites de MSI et de Gigabyte refusent les applications : My Drivers compare alors avec la version déposée chez Microsoft pour ce modèle, sinon il explique quoi chercher puis ouvre leur page.
 
 Un pilote sorti depuis moins de 7 jours attend, le temps que ses bugs graves soient connus : il reste à cocher dans « Choisir ». Un périphérique en panne n'attend pas.
 
@@ -88,7 +88,7 @@ Avant chaque mise à jour, le pilote en place est copié dans `C:\ProgramData\My
 
 « Options », puis « Chercher tout seul chaque mois » : une tâche Windows lance une analyse par mois et affiche une notification s'il y a du nouveau. Elle n'installe rien.
 
-L'application compare aussi sa version à `version.txt` de la branche main. Cela ne marche que si le dépôt est public. Le bouton « Mettre à jour » d'« Options » télécharge alors la nouvelle version, contrôle son empreinte (`empreinte.txt`) et son numéro, remplace l'ancienne et rouvre l'application. En cas de problème, l'ancienne reste en place.
+L'application compare aussi sa version à `version.txt` de la branche main. Le bouton « Mettre à jour » d'« Options » télécharge alors la nouvelle version, contrôle son empreinte (`empreinte.txt`) et son numéro, remplace l'ancienne et rouvre l'application. En cas de problème, l'ancienne reste en place.
 
 À chaque sortie, changer ensemble `version.txt`, les deux numéros en haut de `Fenetre.cs` et `app.manifest`, puis lancer `build.sh`, qui refait `MyDrivers.exe` et `empreinte.txt`.
 
@@ -111,7 +111,7 @@ L'application suit la langue de Windows : français, ou anglais pour toutes les 
 
 ## Page de présentation
 
-`docs/index.html`, prête pour GitHub Pages : Settings, Pages, « Deploy from a branch », `main`, dossier `/docs`. Avec un compte GitHub gratuit, le dépôt doit être public.
+`docs/index.html`, publiée par GitHub Pages depuis `main`, dossier `/docs`.
 
 ## Musique
 

@@ -401,7 +401,7 @@ namespace MesPilotes
             Func<string, string, float, Color, int, Label> mots = (s, police, taille, c, l) => new Mot { Font = Polices.F(police, taille * ech), ForeColor = c, BackColor = Bloc.Fond, MaximumSize = new Size(l, 0), Text = s };
             var t = mots(titre, "Barlow Medium", 27, Decor.Ivoire, utile); t.Location = new Point(P(34), P(34)); Controls.Add(t);
             var m = mots(texte.Replace("\r", ""), "Barlow", 17, Color.FromArgb(195, 208, 207), utile - P(Defileur.PlaceBarre));
-            int haut = Math.Min(m.PreferredHeight + P(5), P(340));
+            int haut = Math.Min(m.GetPreferredSize(Size.Empty).Height + P(5), P(340));
             var zone = new Defileur(ech, new Rectangle(P(34), P(34) + t.PreferredHeight + P(13), utile, haut)); zone.Fond = Bloc.Fond; zone.Liste.Controls.Add(m); Controls.Add(zone);
             var b1 = new Bouton(ech, Bouton.Genre.Plein, oui) { BackColor = Bloc.Fond, DialogResult = DialogResult.Yes };
             int y = zone.Bottom + P(34);

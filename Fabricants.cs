@@ -455,6 +455,14 @@ namespace MesPilotes
                 .OrderByDescending(l => l.Version, Comparer<string>.Create(Comparer)).ThenByDescending(l => Produit(l.Produits, a)).FirstOrDefault();
         }
 
+        /// <summary>Le fabricant a bien déposé ce pilote pour ce modèle, et celui du PC est au moins aussi récent.</summary>
+        public static bool Couvert(IEnumerable<Ligne> lignes, Composant p, Analyse a)
+        {
+            string marque = Regex.Match(p.Fournisseur ?? "", @"^[A-Za-z]+").Value;
+            var l = lignes.Where(x => x.Version != "" && Produit(x.Produits, a) >= 0 && marque.Length > 1 && x.Titre.StartsWith(marque, StringComparison.OrdinalIgnoreCase) && x.Version.Split('.')[0] == p.Version.Split('.')[0]).ToList();
+            return p.Etat != Etat.Probleme && p.Version != "" && l.Count > 0 && l.All(x => Comparer(x.Version, p.Version) <= 0);
+        }
+
         /// <summary>-1 si la ligne ne vise pas ce Windows, sinon la version visée (la plus proche est la meilleure).</summary>
         static int Produit(string produits, Analyse a)
         {
@@ -486,7 +494,9 @@ namespace MesPilotes
             foreach (var p in aVoir)
             {
                 dire(L.T("Catalogue Microsoft (", "Microsoft catalog (") + (++n) + "/" + aVoir.Count + ") : " + p.Nom + "…");
-                var l = Choisir(LireCatalogue(Reseau.Texte(Catalogue + "Search.aspx?q=" + Uri.EscapeDataString(IdCatalogue(p)), Reseau.Microsoft, null)), p, a);
+                var lignes = LireCatalogue(Reseau.Texte(Catalogue + "Search.aspx?q=" + Uri.EscapeDataString(IdCatalogue(p)), Reseau.Microsoft, null));
+                var l = Choisir(lignes, p, a);
+                if (l == null && Couvert(lignes, p, a)) a.Publies.UnionWith(Precis(p.Ids));
                 if (l == null) { if (IdChipsetIntel(p) != null) a.AJour.UnionWith(Precis(p.Ids)); continue; }
                 var deja = a.Mises.FirstOrDefault(m => m.UpdateId.Equals(l.Id, StringComparison.OrdinalIgnoreCase));
                 if (deja != null) { deja.Ids = deja.Ids.Union(Precis(p.Ids), StringComparer.OrdinalIgnoreCase).ToList(); continue; }
