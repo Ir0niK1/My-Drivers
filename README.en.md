@@ -1,10 +1,10 @@
-# My Drivers
+# My Drivers: free driver updater for Windows
 
-[Français](README.md)
+[Français](README.md) · [Website](https://ir0nik1.github.io/My-Drivers/en/)
 
 **Every driver on your PC, updated in one click.** A single-file Windows app that finds the components of a PC, updates their drivers and everyday apps, and checks the PC's health.
 
-**[Download MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)** (free, Windows 10 or 11, 64-bit)
+**[Download MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/releases/latest/download/MyDrivers.exe)** (free, Windows 10 or 11, 64-bit)
 
 <p align="center"><img src="docs/accueil-en.jpg" width="860" alt="The My Drivers home screen: 5 updates ready"></p>
 

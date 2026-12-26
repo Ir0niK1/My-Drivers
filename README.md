@@ -1,10 +1,10 @@
-# My Drivers
+# My Drivers : mettre à jour les pilotes de ton PC Windows
 
-[English](README.en.md)
+[English](README.en.md) · [Page de présentation](https://ir0nik1.github.io/My-Drivers/)
 
 **Tous les pilotes de ton PC, à jour en un clic.** Une application Windows en un seul fichier : elle détecte les composants du PC, met à jour leurs pilotes et les logiciels courants, et fait un bilan de santé.
 
-**[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)** (gratuit, Windows 10 ou 11, 64 bits)
+**[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/releases/latest/download/MyDrivers.exe)** (gratuit, Windows 10 ou 11, 64 bits)
 
 <p align="center"><img src="docs/accueil-fr.jpg" width="860" alt="L'accueil de My Drivers : 5 mises à jour prêtes"></p>
 
