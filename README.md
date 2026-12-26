@@ -101,3 +101,5 @@ Copyright (C) 2026 Ir0niK1. My Drivers est un logiciel libre sous licence GNU GP
 ## Le décor
 
 La route sous la pluie est une scène 3D faite pour My Drivers, sans aucune image de film. `scene/trajet.py` la calcule avec Blender (720 mètres en boucle : centre-ville, tunnel, pont, quartier calme), `scene/etalonner.py` règle les couleurs et `scene/assembler.py` en fait `route.mp4`, une vidéo H.264 lue par Windows, plus quelques images fixes de nuit et du matin.
+
+Le temps raconte l'état du PC : plus il y a de pilotes à changer, de périphériques en panne ou de points de santé à regarder, plus il pleut. La pluie se calme pendant l'installation, et le jour se lève quand tout va bien (`Meteo`, dans `Decor.cs`).

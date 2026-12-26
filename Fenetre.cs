@@ -113,6 +113,7 @@ namespace MesPilotes
         string titre = "", texte = "", pied = "";
         List<Colonne> colonnes = new List<Colonne>();
         float progres = -1, jour = 0, jourVise = 0;
+        float meteo = Meteo.Inconnu, meteoVisee = Meteo.Inconnu;            // force de la pluie, selon ce qu'il y a à réparer
         const double Allure = 16;                                          // mètres par seconde : on roule en ville
         double route = Film.Arrets[0], vitesse = 0, arret = -1, freinage = 1;       // vitesse : de 0 à 1
         float noir;                                                        // de 0 à 1 : fondu au noir quand l'endroit où s'arrêter est loin
@@ -325,7 +326,10 @@ namespace MesPilotes
             bool bouge = montee != monteeVisee, fondu = apparition < 1;
             if (bouge) { float pas = (float)dt / 0.75f; montee = Math.Abs(monteeVisee - montee) <= pas ? monteeVisee : montee + Math.Sign(monteeVisee - montee) * pas; }
             if (fondu) apparition = Math.Min(1, apparition + (float)dt / 0.45f);
-            if (Anime) { vent += ((float)vitesse * (occupe ? 1 : 0.45f) - vent) * (float)Math.Min(1, dt * 2); decor.Avancer((float)dt, vent, jour, route); }
+            // Pendant une installation, la pluie se calme à mesure que les pilotes s'installent.
+            float temps = installationEnCours && progres > 0 ? meteoVisee + (Math.Min(meteoVisee, Meteo.Accalmie) - meteoVisee) * progres : meteoVisee;
+            meteo += Math.Max(-0.25f * (float)dt, Math.Min(0.25f * (float)dt, temps - meteo));
+            if (Anime) { vent += ((float)vitesse * (occupe ? 1 : 0.45f) - vent) * (float)Math.Min(1, dt * 2); decor.Avancer((float)dt, vent, jour, route, meteo); }
             if (bouge && montee == monteeVisee) FinMontee();
             Composer(!bouge && !fondu && !aRefaire);
             if (Pose && (!Anime || jour >= 1 || ActiveForm == null)) images.Stop();   // au repos, seule la pluie bouge ; elle attend quand on travaille ailleurs
@@ -618,7 +622,8 @@ namespace MesPilotes
             if (recents > 0) s.Add((recents == 1 ? L.T("1 pilote vient de sortir", "1 driver has just come out") : recents + L.T(" pilotes viennent de sortir", " drivers have just come out")) + L.T(" : j'attends une semaine, au cas où.", ": I'm waiting a week, just in case."));
             if (f > 0) s.Add((f == 1 ? L.T("1 autre est à cocher toi-même", "1 more can be ticked by hand") : f + L.T(" autres sont à cocher toi-même", " more can be ticked by hand")) + L.T(", dans « Choisir ».", " in “Choose”."));
             if (analyse.NouvelleVersion != "") s.Add("My Drivers " + analyse.NouvelleVersion + L.T(" est sortie.", " is out."));
-            Libre(n == 0 && !souci ? 1 : 0);
+            meteoVisee = Meteo.Force(n, p, analyse.Sante);
+            Libre(meteoVisee == 0 && !souci ? 1 : 0);
             pied = n > 0 ? L.T("Installer vaut accord avec les licences.", "Installing means you accept the licenses.") : "";
             colonnes = n > 0 ? Colonnes(normales, -1, null) : Resume();
             string titre = n == 0 ? L.T("Rien à\ninstaller", "Nothing\nto install") : (n == 1 ? "1 " : n + " ") + (logiciels ? (n == 1 ? L.T("mise\nà jour", "update\nready") : L.T("mises\nà jour", "updates\nready")) : (n == 1 ? L.T("pilote", "driver") : L.T("pilotes", "drivers")) + L.T("\nà changer", "\nto update"));
@@ -762,6 +767,7 @@ namespace MesPilotes
             foreach (var b in bilan.Where(b => !b.Ok)) s.Add(L.T("Échec : ", "Failed: ") + b.Titre + ". " + b.Erreur);
             dernierBilan = string.Join("\r\n", s);
             if (redemarrer) s.Insert(1, L.T("Enregistre ton travail, puis redémarre. Rouvre ensuite My Drivers : je vérifierai que tout répond.", "Save your work, then restart. Open My Drivers again afterwards: I'll check that everything responds."));
+            meteoVisee = ok == liste.Count ? 0 : Meteo.Force(liste.Count - ok, 0, analyse.Sante);
             Libre(ok == liste.Count ? 1 : 0);
             colonnes = Colonnes(liste, liste.Count, bilan);
             string titre = ok == liste.Count ? L.T("C'est bon,\ntu peux y aller", "All set,\noff you go") : ok > 0 ? L.T("Presque\narrivé", "Almost\nthere") : reste == liste.Count ? L.T("On n'est\npas parti", "We didn't\nset off") : L.T("Ça n'a pas\nmarché", "That didn't\nwork");

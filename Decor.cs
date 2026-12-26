@@ -120,6 +120,20 @@ namespace MesPilotes
         public bool Attendre;                      // attend l'image exacte de la route au lieu de garder la précédente
     }
 
+    /// <summary>Le temps qu'il fait raconte l'état du PC : plus il y a à réparer, plus il pleut. Quand tout va bien, la pluie cesse et le jour se lève.</summary>
+    public static class Meteo
+    {
+        public const float Inconnu = 0.75f, Accalmie = 0.4f;
+
+        /// <summary>Force de la pluie : 0 si tout va bien, de 0,5 (bruine) à 1,1 (averse) sinon. pilotes : à mettre à jour ; pannes : périphériques qui ne marchent pas.</summary>
+        public static float Force(int pilotes, int pannes, IEnumerable<Constat> sante)
+        {
+            float poids = pilotes + 3 * pannes;
+            foreach (var c in sante) poids += c.Niveau == Niveau.Grave ? 3 : c.Niveau == Niveau.Attention ? 1.5f : 0;
+            return poids <= 0 ? 0 : 0.5f + 0.6f * Math.Min(1, poids / 21);
+        }
+    }
+
     /// <summary>
     /// Ce qu'on voit du siège : la route derrière le pare-brise mouillé, et le tableau de bord avec sa courbe.
     /// Les mesures suivent la suite de Fibonacci (8, 13, 21, 34, 55, 89) et le tableau de bord est au nombre d'or (0,618) de la hauteur.
@@ -178,14 +192,14 @@ namespace MesPilotes
         }
 
         /// <summary>Fait vivre la pluie. Elle s'arrête quand le jour se lève.</summary>
-        public void Avancer(float dt, float vitesse, float jour, double route) { pluie.Avancer(dt, vitesse, (1 - Doux(jour * 1.6f)) * Averse(route)); }
+        public void Avancer(float dt, float vitesse, float jour, double route, float meteo) { pluie.Avancer(dt, vitesse, meteo * (1 - Doux(jour * 1.6f)) * Averse(route)); }
 
-        /// <summary>Force de la pluie : rien dans le tunnel, plus fort sur le pont, plus fine dans le quartier calme.</summary>
+        /// <summary>Part de la pluie qui arrive jusqu'à nous : rien dans le tunnel, tout sur le pont, un peu moins entre les immeubles.</summary>
         public static float Averse(double route)
         {
             double r = route - Math.Floor(route / Film.Longueur) * Film.Longueur;
             if (r > Film.Tunnel && r < Film.Pont) return 0;
-            return r >= Film.Pont && r < 570 ? 1 : r >= 570 ? 0.55f : 0.8f;
+            return r >= Film.Pont && r < 570 ? 1 : r >= 570 ? 0.8f : 0.9f;
         }
 
         /// <summary>

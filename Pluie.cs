@@ -10,7 +10,7 @@ namespace MesPilotes
     /// </summary>
     public class Pluie
     {
-        class Goutte { public float X, Y, R, Vx, Vy, Long = 1, Biais, Attente, Trace; public bool Coule; }
+        class Goutte { public float X, Y, R, Vx, Vy, Long = 1, Biais, Attente, Trace; public bool Coule, Perle; }   // Perle : petite trace laissée par une goutte qui coule
 
         readonly int l, h; readonly float u;   // u : un pixel du dessin, en pixels réels
         readonly Random alea;
@@ -22,7 +22,7 @@ namespace MesPilotes
         public Pluie(int l, int h, float u)
         {
             this.l = l; this.h = h; this.u = u; alea = new Random(5);
-            max = Math.Min(2200, (int)(l / u * h / u / 330));
+            max = Math.Min(1800, (int)(l / u * h / u / 330));
             el = (l + 3) / 4 + 1; eh = (h + 3) / 4 + 1; eau = new float[el * eh];
             for (int i = 0; i < max * 3 / 4; i++) gouttes.Add(Neuve());
             for (int i = 0; i < 160; i++) Avancer(0.05f, 0, 1);   // le pare-brise est déjà mouillé à l'ouverture
@@ -37,18 +37,20 @@ namespace MesPilotes
             return new Goutte { X = Hasard() * l, Y = Hasard() * h, R = (1.1f + 1.9f * Hasard() + 7.5f * t * t * t * t) * u, Biais = Hasard() - 0.5f, Attente = Hasard() * 21 };
         }
 
-        /// <summary>dt en secondes, vitesse et force de 0 à 1. force 0 : il ne pleut plus, le verre sèche.</summary>
+        /// <summary>dt en secondes, vitesse de 0 à 1. force : 0, il ne pleut plus et le verre sèche ; 1, une pluie normale ; au-dessus, une averse.</summary>
         public void Avancer(float dt, float vitesse, float force)
         {
-            aVenir += dt * force * max * 0.09;
-            while (aVenir >= 1) { aVenir--; if (gouttes.Count < max) gouttes.Add(Neuve()); }
-            float seche = (0.012f + 0.03f * vitesse + 2.6f * (1 - force)) * u * dt;
-            float reste = Math.Max(0, 1 - dt * (0.42f + 1.2f * (1 - force)));
+            aVenir += dt * force * max * 0.16;
+            while (aVenir >= 1) { aVenir--; if (gouttes.Count < max * force * 1.4f) { var g = Neuve(); g.R *= 0.75f + 0.4f * force; gouttes.Add(g); } }
+            // Le nombre de gouttes suit la force. S'il y en a trop, elles sèchent plus vite ; sans pluie, le verre est sec en quelques secondes.
+            float sec = Math.Max(0, 1 - force * 4);
+            float seche = (0.012f + 0.03f * vitesse + 2.6f * sec + (gouttes.Count > max * force * 1.5f ? 0.5f : 0)) * u * dt;
+            float reste = Math.Max(0, 1 - dt * (0.42f + 1.2f * sec));
             for (int i = 0; i < eau.Length; i++) eau[i] *= reste;
             for (int i = 0; i < gouttes.Count; i++)
             {
                 var g = gouttes[i];
-                g.R -= seche;
+                g.R -= g.Perle ? seche + 0.16f * u * dt : seche;
                 if (!g.Coule)
                 {
                     if (g.R > (5.6f - 2f * vitesse) * u && (g.Attente -= dt) < 0) { g.Coule = true; g.Attente = 0; }
@@ -64,9 +66,9 @@ namespace MesPilotes
                 g.X += px; g.Y += py;
                 g.Long += (Math.Min(1.9f, 1.08f + pas / Math.Max(0.001f, dt) / u / 130) - g.Long) * k;
                 // Elle laisse derrière elle un chapelet de perles et maigrit d'autant.
-                if (pas > 0 && Hasard() < pas / (7f * u) && gouttes.Count + neuves.Count < max * 5 / 4)
+                if (pas > 0 && Hasard() < pas / (7f * u) && gouttes.Count + neuves.Count < max * Math.Max(0.3f, force))
                 {
-                    neuves.Add(new Goutte { X = g.X + (Hasard() - 0.5f) * g.R * 0.7f, Y = g.Y - Math.Sign(g.Vy) * g.R * 1.3f, R = g.R * (0.2f + 0.24f * Hasard()), Biais = Hasard() - 0.5f, Attente = 8 });
+                    neuves.Add(new Goutte { X = g.X + (Hasard() - 0.5f) * g.R * 0.7f, Y = g.Y - Math.Sign(g.Vy) * g.R * 1.3f, R = g.R * (0.2f + 0.24f * Hasard()), Biais = Hasard() - 0.5f, Attente = 8, Perle = true });
                     g.R *= 0.988f;
                 }
                 // Elle avale ce qu'elle touche.
@@ -99,6 +101,13 @@ namespace MesPilotes
 
         float Pente(int e) { return e > 0 && e + 1 < eau.Length ? eau[e - 1] - eau[e + 1] : 0; }
 
+        /// <summary>Ce qu'on voit à travers l'eau en un point : un peu plus bas, dévié par la pente, et un peu plus lumineux (la vue ne dépasse jamais 228 par couleur).</summary>
+        int Coin(int[] petite, int pl, int ph, int x, int y, int e)
+        {
+            int c = Lire(petite, pl, ph, x + Pente(e) * 5, y + 5) & 0xFFFFFF;
+            return c - ((c >> 4) & 0x0F0F0F) + ((c >> 3) & 0x1F1F1F);
+        }
+
         /// <summary>La couleur de la petite vue à cet endroit, fondue entre les quatre points voisins.</summary>
         static int Lire(int[] petite, int pl, int ph, float x, float y)
         {
@@ -116,18 +125,17 @@ namespace MesPilotes
                 {
                     int e = cy * el + cx; float e1 = eau[e], e2 = eau[e + 1], e3 = eau[e + el], e4 = eau[e + el + 1];
                     if (e1 + e2 + e3 + e4 < 0.08f) continue;   // trop peu d'eau pour se voir
-                    // La pente du film d'eau dévie la lumière, comme une vaguelette. Elle est lissée d'un point à l'autre : sans ça, la traînée se découpe en marches.
-                    float g1 = Pente(e), g2 = Pente(e + 1), g3 = Pente(e + el), g4 = Pente(e + el + 1);
+                    // La pente du film d'eau dévie la lumière, comme une vaguelette. On lit la ville aux quatre coins du carreau et on fond entre eux :
+                    // deux carreaux voisins partagent leurs coins, donc la traînée ne se découpe pas en marches.
+                    int pb = Math.Min(ph, (bas + 3) / 4);
+                    int c1 = Coin(petite, pl, pb, cx, cy, e), c2 = Coin(petite, pl, pb, cx + 1, cy, e + 1), c3 = Coin(petite, pl, pb, cx, cy + 1, e + el), c4 = Coin(petite, pl, pb, cx + 1, cy + 1, e + el + 1);
                     for (int j = 0; j < 4; j++)
-                        for (int i = 0; i < 4; i++)
-                        {
-                            int x = cx * 4 + i, y = cy * 4 + j; if (x >= l || y >= bas) continue;
-                            float w = ((e1 * (4 - i) + e2 * i) * (4 - j) + (e3 * (4 - i) + e4 * i) * j) / 16; if (w < 0.02f) continue;
-                            float pente = ((g1 * (4 - i) + g2 * i) * (4 - j) + (g3 * (4 - i) + g4 * i) * j) / 16;
-                            int c = Lire(petite, pl, Math.Min(ph, (bas + 3) / 4), cx + i / 4f + pente * 5, cy + 5 + j / 4f), k = y * l + x;
-                            int haut = (c >> 3) & 0x1F1F1F;   // un peu plus lumineux ; la vue ne dépasse jamais 228 par couleur
-                            vue[k] = Film.Entre(vue[k], (c & 0xFFFFFF) - ((c >> 4) & 0x0F0F0F) + haut, (int)(w * 200));
-                        }
+                    {
+                        int y = cy * 4 + j; if (y >= bas) break;
+                        int gauche = Film.Entre(c1, c3, j * 64), droite = Film.Entre(c2, c4, j * 64), k = y * l + cx * 4;
+                        float w = (e1 * (4 - j) + e3 * j) * 50, pas = ((e2 * (4 - j) + e4 * j) * 50 - w) / 4;
+                        for (int i = 0; i < 4 && cx * 4 + i < l; i++, k++, w += pas) vue[k] = Film.Entre(vue[k], Film.Entre(gauche, droite, i * 64), (int)w);
+                    }
                 }
             });
         }
@@ -156,7 +164,7 @@ namespace MesPilotes
                             float couvre = Math.Min(1, (1 - d) * g.R * 0.62f + 0.12f);
                             float sx = (g.X - nx * champ) / 4, sy = (g.Y - ny * champ * 0.8f) / 4;
                             sx = sx < 0 ? -sx : sx >= pl ? 2 * pl - 2 - sx : sx; sy = sy < 0 ? -sy : sy >= ph ? 2 * ph - 2 - sy : sy;   // au bord, la vue se replie comme dans un miroir
-                            int c = Lire(petite, pl, ph, sx, sy), i = y * l + x;
+                            int c = g.R < 3 * u ? petite[(int)Math.Min(ph - 1, Math.Max(0, sy)) * pl + (int)Math.Min(pl - 1, Math.Max(0, sx))] : Lire(petite, pl, ph, sx, sy), i = y * l + x;
                             float ombre = 1.75f - 1.5f * d * d;                                   // le bord d'une goutte est sombre
                             float ex = nx + 0.34f, ey = ny + 0.42f, point = 1 - (ex * ex + ey * ey) * 15;     // et un point brille en haut à gauche
                             float eclat = point > 0 && g.R > 1.6f * u ? point * 80 : 0, bord = ny > 0 ? ny * d * 30 : 0;   // le bas ramasse la lumière du ciel

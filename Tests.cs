@@ -359,6 +359,14 @@ static class Tests
         float ou; bool froid;
         V(Decor.Averse(300) == 0 && Decor.Averse(400 + Film.Longueur) == 1 && Decor.Passage(300, out ou, out froid) > 0 && froid && Decor.Passage(29, out ou, out froid) > 0 && !froid, "pluie et lumières suivent le trajet");
 
+        // La pluie raconte l'état du PC
+        Func<Niveau, Constat[]> bilanSante = x => new[] { new Constat { Niveau = Niveau.Bon }, new Constat { Niveau = x } };
+        float beau = Meteo.Force(0, 0, bilanSante(Niveau.Inconnu)), bruine = Meteo.Force(1, 0, bilanSante(Niveau.Bon)), averse = Meteo.Force(15, 2, bilanSante(Niveau.Grave));
+        V(beau == 0 && bruine > 0.5f && bruine < 0.65f && averse > 1.05f && Meteo.Force(0, 0, bilanSante(Niveau.Attention)) > 0, "la pluie dépend de ce qu'il y a à réparer");
+        Func<float, int> gouttesApres = force => { var p = new Pluie(1040, 440, 1); for (int i = 0; i < 1200; i++) p.Avancer(0.05f, 0.45f, force); return p.Nombre; };
+        int g0 = gouttesApres(beau), g1 = gouttesApres(bruine), g2 = gouttesApres(averse);
+        V(g0 == 0 && g1 > 100 && g2 > g1 * 4 / 3, "gouttes : " + g0 + ", " + g1 + ", " + g2);
+
         // Tous les écrans se dessinent
         var vues = new[] { new[] { 1040, 680 }, new[] { 1920, 1080 }, new[] { 3840, 2160 } };
         foreach (var v in vues)
@@ -368,7 +376,7 @@ static class Tests
             using (var d = new Decor(ech, v[0], v[1])) using (var t = new Toile(v[0], v[1]))
             {
                 var mo = new Moment { Vitesse = 1 };
-                Action<int, bool> images = (n, tout) => { for (int i = 0; i < n; i++) { mo.Route++; d.Avancer(0.03f, 1, 0, mo.Route); d.Dessiner(t, mo, tout); } };
+                Action<int, bool> images = (n, tout) => { for (int i = 0; i < n; i++) { mo.Route++; d.Avancer(0.03f, 1, 0, mo.Route, 1.1f); d.Dessiner(t, mo, tout); } };
                 images(5, true);
                 var c = System.Diagnostics.Stopwatch.StartNew(); images(30, false);
                 Console.WriteLine("::notice title=Decor::" + v[0] + " x " + v[1] + " : " + (c.ElapsedMilliseconds / 30.0).ToString("0.0") + " ms par image, " + Environment.ProcessorCount + " cœurs");
