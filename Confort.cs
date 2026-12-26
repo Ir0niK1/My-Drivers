@@ -106,10 +106,14 @@ namespace MesPilotes
         /// <summary>Un appareil Bluetooth ou un téléphone porte souvent le prénom de son propriétaire.</summary>
         public static string Nom(Composant c)
         {
-            var ids = c.Membres.Select(m => m.DeviceId).Concat(new[] { c.DeviceId });
+            var ids = Ids(c);
             if (ids.Any(i => i.StartsWith("BTH", StringComparison.OrdinalIgnoreCase))) return L.T("Appareil Bluetooth", "Bluetooth device");
-            return ids.Any(i => Regex.IsMatch(i, @"^SWD\\(DAF|WPDBUSENUM|PRINTENUM|MMDEVAPI)", RegexOptions.IgnoreCase)) ? L.T("Appareil connecté", "Connected device") : c.Nom;
+            return EstPersonnel(c) ? L.T("Appareil connecté", "Connected device") : c.Nom;
         }
+
+        static List<string> Ids(Composant c) { return c.Membres.Select(m => m.DeviceId).Concat(new[] { c.DeviceId }).ToList(); }
+
+        public static bool EstPersonnel(Composant c) { return Ids(c).Any(i => Regex.IsMatch(i, @"^(BTH|SWD\\(DAF|WPDBUSENUM|PRINTENUM|MMDEVAPI))", RegexOptions.IgnoreCase)); }
 
         public static string Nettoyer(string s, string utilisateur, string machine, string profil)
         {

@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 namespace MesPilotes
 {
     public enum Niveau { Bon, Attention, Grave, Inconnu }
+    public enum Geste { Aucun, Menage, Propre }
 
     /// <summary>Un point du bilan de santé, avec ce qu'il faut faire.</summary>
     public class Constat
@@ -18,6 +19,8 @@ namespace MesPilotes
         public double Jauge = -1;                               // de 0 à 1, -1 sans mesure
         public Niveau Niveau = Niveau.Bon;
         public Outil Outil;
+        public Geste Geste;                                     // ce que My Drivers peut faire lui-même, sur un clic
+        public Sauvegarde Ancien;                               // ancien pilote à remettre
     }
 
     /// <summary>Bilan de santé du PC : lecture seule, rien n'est réglé ni réparé.</summary>
@@ -29,9 +32,21 @@ namespace MesPilotes
         public static List<Constat> Examiner()
         {
             var r = new List<Constat>();
-            foreach (var examen in new Action<List<Constat>>[] { Disques, Places, Ecrans, Temperatures, Memoire, Batterie, Marche })
+            foreach (var examen in new Action<List<Constat>>[] { Disques, Places, Ecrans, Temperatures, Memoire, l => l.AddRange(Reglages.Ecrans()), Batterie, Marche })
                 try { examen(r); } catch (Exception) { }   // un relevé absent n'empêche pas les autres
-            return r.OrderBy(c => c.Niveau == Niveau.Grave ? 0 : c.Niveau == Niveau.Attention ? 1 : c.Niveau == Niveau.Bon ? 2 : 3).ToList();
+            return Ranger(r);
+        }
+
+        public static List<Constat> Ranger(IEnumerable<Constat> l) { return l.OrderBy(c => c.Niveau == Niveau.Grave ? 0 : c.Niveau == Niveau.Attention ? 1 : c.Geste != Geste.Aucun ? 2 : c.Niveau == Niveau.Bon ? 3 : 4).ToList(); }
+
+        /// <summary>Ajoute ce qui dépend du reste de l'analyse : BIOS, mémoire, pilote en cause, anciens pilotes. Se refait après la recherche des mises à jour.</summary>
+        public static void Completer(Analyse a)
+        {
+            var r = new List<Constat>(a.Releve);
+            r.AddRange(Reglages.Examiner(a));
+            try { var c = Enquete.Dire(a.Plantage, a, Retour.Lire()); if (c != null) r.Add(c); } catch (Exception) { }
+            var m = Menage.Bilan(a.Superflus); if (m != null) r.Add(m);
+            a.Sante = Ranger(r);
         }
 
         /// <summary>Phrase pour l'écran principal, vide si tout va bien.</summary>

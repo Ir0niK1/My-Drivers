@@ -2,14 +2,24 @@
 
 [Français](README.md)
 
-A single-file Windows app that finds the components of a PC, updates its drivers and everyday apps in one click, and checks the PC's health.
+**Every driver on your PC, updated in one click.** A single-file Windows app that finds the components of a PC, updates their drivers and everyday apps, and checks the PC's health.
 
-**[Download MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)** (Windows 10 or 11, 64-bit)
+**[Download MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)** (free, Windows 10 or 11, 64-bit)
+
+<p align="center"><img src="docs/accueil-en.jpg" width="860" alt="The My Drivers home screen: 5 updates ready"></p>
 
 - **Sources:** NVIDIA, Intel, AMD (its window opens and needs clicks), ASUS, the Microsoft catalog, Windows Update, and winget for apps. MSI and Gigabyte block apps, so their official tool or page is opened instead.
 - **Safety:** HTTPS from official domains only, signatures checked before anything runs, checksums checked when the source publishes one. Firmware is never installed by default.
 - **Going back:** the driver in place is copied before each update (if 8 GB are free) and can be restored offline.
 - **Privacy:** no account, no statistics. The help summary is never sent by the app.
+
+| **Choose** what gets installed | **PC health**, in plain sentences |
+|---|---|
+| <img src="docs/choisir-en.jpg" alt="The list of updates to tick"> | <img src="docs/sante-en.jpg" alt="The health check"> |
+| **PC sheet**, ready to copy | **All set**, the sun comes up |
+| <img src="docs/fiche-en.jpg" alt="The PC sheet"> | <img src="docs/fin-en.jpg" alt="The end of the updates"> |
+
+The pictures come from the demo mode (`--demo`).
 
 ## Uninstall
 

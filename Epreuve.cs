@@ -19,6 +19,8 @@ namespace MesPilotes
         public string Date = "";
         public bool Son, Wifi, Cable;
         public List<AppareilVu> Appareils = new List<AppareilVu>();
+        public Chrono Course;                                   // vitesse de la carte graphique, si son pilote allait changer
+        public string Verdict = "";                             // ce que dit le test refait après
         public List<string> Sauvegardes = new List<string>();   // copies d'anciens pilotes déjà là avant l'installation
     }
 
@@ -96,9 +98,20 @@ namespace MesPilotes
             for (int i = 0; ; i++)
             {
                 var s = Comparer(avant, Photographier());
-                if (s.Count == 0 || i >= 9) return s;
+                if (s.Count == 0) return Chronometrer(avant);
+                if (i >= 9) return s;
                 Thread.Sleep(5000);
             }
+        }
+
+        /// <summary>Refait le test de la carte graphique : nettement plus lente, c'est un souci comme un autre.</summary>
+        static List<Souci> Chronometrer(Cliche avant)
+        {
+            var r = new List<Souci>(); if (avant.Course == null) return r;
+            var e = Course.Comparer(avant.Course); if (!e.HasValue) return r;
+            avant.Verdict = Course.Phrase(e.Value);
+            if (e.Value <= -Course.Seuil) r.Add(new Souci { Texte = avant.Verdict, Ids = avant.Appareils.Where(a => a.Classe == "DISPLAY").SelectMany(a => a.Ids).ToList() });
+            return r;
         }
 
         public static string Bilan(Cliche c)
@@ -106,9 +119,9 @@ namespace MesPilotes
             var l = new List<string>();
             if (c.Son) l.Add(L.T("le son", "sound")); if (c.Wifi || c.Cable) l.Add(L.T("le réseau", "network"));
             if (c.Appareils.Any(a => a.Code == 0 && a.Classe == "BLUETOOTH")) l.Add(L.T("le Bluetooth", "Bluetooth"));
-            if (l.Count == 0) return "";
+            if (l.Count == 0) return c.Verdict;
             string s = l.Count == 1 ? l[0] : string.Join(", ", l.Take(l.Count - 1)) + L.T(" et ", " and ") + l.Last();
-            return L.T("Vérifié : ", "Checked: ") + s + (l.Count == 1 ? L.T(" répond toujours.", " still responds.") : L.T(" répondent toujours.", " still respond."));
+            return L.T("Vérifié : ", "Checked: ") + s + (l.Count == 1 ? L.T(" répond toujours.", " still responds.") : L.T(" répondent toujours.", " still respond.")) + (c.Verdict == "" ? "" : " " + c.Verdict);
         }
 
         /// <summary>Les anciens pilotes de cette installation qui peuvent réparer ces soucis.</summary>

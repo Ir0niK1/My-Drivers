@@ -36,11 +36,117 @@ static class Tests
         return ko;
     }
 
+    /// <summary>Les améliorations de la 2.9.</summary>
+    static void Utile()
+    {
+        // Qui s'occupe de ce qui n'a pas de mise à jour
+        var a = new Analyse(); a.SiteFabricant = Moteur.SiteDe("Micro-Star International Co., Ltd.", "MS-7D99", "Micro-Star International Co., Ltd.", "B760M"); a.Outils.Add(a.SiteFabricant);
+        a.Outils.Add(new Outil { Marque = "NVIDIA", Titre = "Carte graphique NVIDIA" });
+        var pmt = C("Chipset et carte mère", "Intel(R) Platform Monitoring Technology Driver", "Intel(R) Corporation", "20060621", "P1"); pmt.Version = "10.0.26100.9818";
+        var msi = C("Chipset et carte mère", "MSI Software Component Interface", "MSI", "20260707", "P2"); msi.Version = "1.0.0.16"; msi.Inf = "oem12.inf";
+        var son = C("Son", "Realtek High Definition Audio", "Realtek", "20250101", "P3"); son.Inf = "oem3.inf";
+        var souris = C("Souris, clavier, manette", "Souris", "Logitech", "20250101", "P4"); souris.Inf = "oem4.inf";
+        var perdu = C("Autre", "Truc", "", "", @"PCI\VEN_1234&DEV_5678&SUBSYS_11112222"); perdu.Etat = Etat.Probleme; perdu.Detail = Moteur.Panne(28);
+        a.Composants.AddRange(new[] { pmt, msi, son, souris, perdu }); Moteur.Marquer(a);
+        V(pmt.Etat == Etat.Windows && Moteur.TexteEtat(pmt) == "Fourni par Windows, rien à faire", "pilote livré avec Windows reconnu");
+        V(msi.Etat == Etat.AVerifier && Moteur.TexteEtat(msi) == "À voir chez MSI" && msi.Chez.Bouton != "" && son.Chez == a.SiteFabricant, "composant MSI : où regarder, avec le lien");
+        V(souris.Etat == Etat.Rien && perdu.Chez != null, "le reste a aussi une réponse");
+        Moteur.Marquer(a); V(msi.Etat == Etat.AVerifier && a.Composants.All(c => !Moteur.TexteEtat(c).Contains("Non vérifié")), "plus aucun « Non vérifié »");
+
+        // Écran, mémoire, BIOS
+        Func<int, int, int, Reglages.Mode> m = (l, h, z) => new Reglages.Mode { Large = l, Haut = h, Hz = z };
+        V(Reglages.Ecran("E", m(2560, 1440, 60), new[] { m(2560, 1440, 144), m(1920, 1080, 240) }).Texte.Contains("144 Hz"), "écran 144 Hz resté à 60");
+        V(Reglages.Ecran("E", m(3840, 2160, 60), new[] { m(3840, 2160, 60), m(1920, 1080, 120) }).Niveau == Niveau.Bon && Reglages.Ecran("E", m(2560, 1440, 120), new[] { m(2560, 1440, 165) }).Niveau == Niveau.Bon, "écran bien réglé, ou choix volontaire");
+        V(Reglages.Ecran("E", m(1024, 768, 1), new Reglages.Mode[0]) == null, "écran sans fréquence : rien à dire");
+        var refs = new Dictionary<string, int> { { "CMK32GX5M2B6000C36", 6000 }, { "CMK16GX4M2B3200C16", 3200 }, { "F5-6000J3038F16G", 6000 }, { "F4-3600C18-16GVK", 3600 }, { "KF560C36-16", 6000 }, { "KF432C16BB/8", 3200 }, { "HX432C16FB3/8", 3200 }, { "CP16G60C36U5B.M8B1", 6000 }, { "BL8G32C16U4B.M8FE", 3200 }, { "AX5U6000C3016G-DCLARBK", 6000 }, { "TEAMGROUP-UD5-6000", 6000 }, { "M378A1K43EB2-CWE", 0 }, { "", 0 } };
+        foreach (var x in refs) V(Reglages.VitesseAnnoncee(x.Key) == x.Value, "référence de mémoire " + x.Key);
+        Func<string, int, int, int, Constat> ram = (s, v, r, n) => Reglages.Memoire(Enumerable.Range(0, n).Select(i => new Barrette { Reference = s, Annoncee = v, Reelle = r, Format = 8 }).ToList());
+        V(ram("CMK32GX5M2B6000C36", 4800, 4800, 2).Niveau == Niveau.Attention && ram("CMK32GX5M2B6000C36", 4800, 6000, 2).Niveau == Niveau.Bon, "profil XMP oublié");
+        V(ram("X", 3200, 1600, 2) == null && ram("X", 0, 3200, 2) == null && ram("X", 3200, 0, 1) == null, "mémoire : pas de fausse alerte");
+        V(Reglages.IntelARisque("Intel(R) Core(TM) i7-14700KF") && Reglages.IntelARisque("Intel(R) Core(TM) i9-13900") && !Reglages.IntelARisque("Intel(R) Core(TM) i9-13900HX") && !Reglages.IntelARisque("Intel(R) Core(TM) i5-13400F") && !Reglages.IntelARisque("Intel(R) Core(TM) i7-12700K"), "processeurs Intel concernés");
+        var j = new DateTime(2026, 12, 26); Func<string, string, uint, int, Constat> bios = (d, cpu, mc, anne) => Reglages.Bios("1.50", new DateTime(anne, 6, 1), d, cpu, mc, j, null);
+        V(bios("", "i7-14700KF", 0x129, 2024).Niveau == Niveau.Attention && bios("", "i7-14700KF", 0x12B, 2026).Niveau == Niveau.Bon && bios("", "i7-14700KF", 0, 2023).Niveau == Niveau.Attention, "BIOS sans le correctif Intel");
+        V(bios("", "Ryzen", 0, 2022).Niveau == Niveau.Inconnu && bios("", "Ryzen", 0, 2026).Niveau == Niveau.Bon && Reglages.Bios("3634", j, "3645", "", 0, j, null).Titre.Contains("plus récent") && Reglages.Bios("3645", new DateTime(2020, 1, 1), "3645", "", 0, j, null).Niveau == Niveau.Bon, "âge et version du BIOS");
+        V(CarteMere.LireBios(Fabricants.Json("{\"Obj\":[{\"Name\":\"BIOS\",\"Files\":[{\"Version\":\"3644\",\"IsRelease\":\"1\"},{\"Version\":\"3645\",\"IsRelease\":\"1\"},{\"Version\":\"9999\",\"IsRelease\":\"0\"}]}]}")) == "3645", "dernier BIOS chez ASUS");
+
+        // Anciens pilotes
+        Func<int, string, string, string, string, string> bloc = (n, o, f, v, plus) => "Nom publié :     oem" + n + ".inf\r\nNom d'origine :      " + o + "\r\nNom du fournisseur :      " + f + "\r\nNom de la classe :         Display\r\nGUID :         {4d36e968-e325-11ce-bfc1-08002be10318}\r\n" + plus + "Version du pilote :     " + v + "\r\nSignataire :        Microsoft\r\n\r\n";
+        string ext = "ID d'extension : {11111111-2222-3333-4444-555555555555}\r\n";
+        var tous = Menage.Decoder("Utilitaire\r\n\r\n" + bloc(1, "nv_dispi.inf", "NVIDIA", "01/01/2024 32.0.15.1000", "") + bloc(2, "nv_dispi.inf", "NVIDIA", "01/01/2025 32.0.15.2000", "") + bloc(3, "nv_dispi.inf", "NVIDIA", "01/01/2026 32.0.15.3000", "") + bloc(4, "nv_dispi.inf", "NVIDIA", "06/01/2026 32.0.15.4000", "")
+            + bloc(5, "a.inf", "X", "01/01/2024 1.0", "") + bloc(6, "a.inf", "X", "01/01/2025 2.0", "") + bloc(7, "a.inf", "X", "01/01/2026 3.0", "") + bloc(8, "e.inf", "X", "01/01/2024 1.0", ext) + bloc(9, "e.inf", "X", "01/01/2025 2.0", ext) + bloc(10, "e.inf", "X", "01/01/2026 3.0", ext));
+        V(tous.Count == 10 && tous[3].Version == "32.0.15.4000" && tous[3].Date == new DateTime(2026, 6, 1) && tous[3].Fournisseur == "NVIDIA" && tous[7].Extension && !tous[0].Extension, "liste des pilotes de Windows, en français");
+        Func<string, string> reste = u => string.Join(",", Menage.Superflus(tous, new HashSet<string>(u.Split(','), StringComparer.OrdinalIgnoreCase)).Select(p => p.Inf));
+        V(reste("oem4.inf,oem10.inf") == "oem2.inf,oem1.inf", "ménage : la version utilisée et celle d'avant restent, les extensions aussi");
+        V(reste("oem4.inf,oem1.inf") == "oem2.inf" && reste("oem2.inf") == "" && reste("") == "", "ménage : rien d'utilisé, de plus récent ou d'inconnu n'est retiré");
+        V(Menage.Bilan(new List<PiloteRange> { new PiloteRange { Taille = 50 << 20 } }) == null, "ménage : pas pour si peu");
+
+        // Écran bleu
+        Func<string, bool> ms = n => n == "ntoskrnl.exe" || n == "tcpip.sys";
+        var p1 = Enquete.Lire(Vidage(0x116, 1, 0xFFFFF80200001234, 0, 0), ms); V(p1.Fichier == "nvlddmkm.sys" && p1.Direct && p1.Code == 0x116, "écran bleu : pilote désigné par Windows");
+        var p2 = Enquete.Lire(Vidage(0x133, 1, 0, 0xFFFFF80100000100, 0xFFFFF80300000040), ms); V(p2.Fichier == "vgk.sys" && !p2.Direct, "écran bleu : pilote suspect, fichiers de Windows écartés");
+        V(Enquete.Lire(Vidage(0x133, 1, 0, 0, 0), ms).Fichier == "" && Enquete.Lire(new byte[100], ms) == null, "écran bleu : pas de coupable inventé");
+        var casse = Vidage(0x116, 1, 0xFFFFF80200001234, 0, 0); casse[0x2034] = 255; casse[0x2035] = 255; V(Enquete.Lire(casse, ms).Fichier == "", "écran bleu : fichier abîmé");
+        var gpu = C("Carte graphique", "GeForce RTX 5070", "NVIDIA", "20260101", "G"); gpu.Classe = "DISPLAY"; var an = new Analyse { Graphique = new MajPilote() };
+        var pl = new Plantage { Fichier = "nvlddmkm.sys", Direct = true, Date = new DateTime(2026, 12, 20), Appareil = gpu };
+        Func<string, List<Sauvegarde>> garde = d => new List<Sauvegarde> { new Sauvegarde { Avant = "610.1", Date = d, Appareils = new List<AncienPilote> { new AncienPilote { HardwareId = "G" } } } };
+        V(Enquete.Dire(pl, an, garde("19/12/2026 10:00")).Ancien != null, "écran bleu après la mise à jour : revenir en arrière");
+        var depuis = Enquete.Dire(pl, an, garde("21 Dec 2026 10:00")); V(depuis.Ancien == null && depuis.Texte.Contains("mis à jour depuis"), "écran bleu avant la mise à jour : ne pas revenir en arrière");
+        V(Enquete.Dire(pl, an, new List<Sauvegarde>()).Geste == Geste.Propre && Enquete.Dire(new Plantage(), an, new List<Sauvegarde>()) == null, "écran bleu : installation propre, ou silence");
+
+        // Appareil inconnu
+        Func<string, string> nom = id => Inconnu.Nom(C("Autre", "?", "", "", id));
+        V(nom(@"PCI\VEN_8086&DEV_7A23&SUBSYS_7D991462") == "Intel 700 Series Chipset SMBus Controller", "appareil inconnu nommé : " + nom(@"PCI\VEN_8086&DEV_7A23&SUBSYS_7D991462"));
+        V(nom(@"PCI\VEN_10DE&DEV_2F04&SUBSYS_00000000") == "NVIDIA GeForce RTX 5070", "carte graphique nommée : " + nom(@"PCI\VEN_10DE&DEV_2F04&SUBSYS_00000000"));
+        V(nom(@"USB\VID_0BDA&PID_FFF0").StartsWith("Realtek (modèle") && nom(@"PCI\VEN_FFF0&DEV_0001") == "" && nom("ACPI\\X") == "", "modèle ou fabricant absent de la liste");
+        var inc = C("Autre", "Contrôleur SM Bus", "", "", @"PCI\VEN_8086&DEV_7A23&CC_0C05"); Inconnu.Identifier(inc, 28); V(inc.Categorie == "Chipset et carte mère" && inc.Identifie, "famille de l'appareil inconnu");
+        var con = C("Son", "Mon casque", "", "", @"USB\VID_0BDA&PID_4014"); Inconnu.Identifier(con, 10); V(con.Nom == "Mon casque", "un appareil déjà connu garde son nom");
+
+        // Nouveautés
+        string nv = "<b>Game Ready for Path of Exile 2</b><br />This new Game Ready Driver provides the best gaming experience for the latest new games and updates supporting DLSS and RTX technologies including Path of Exile 2, Rayman Legends Retold, and Assetto Corsa EVO.<br />  <b>Fixed Gaming Bugs</b><br /><ul><li>A [1]</li></ul><br /><b>Fixed General Bugs</b><br /><ul><li>B</li> <li>C</li></ul><br /><a href=\"x\">Learn</a>";
+        V(MesPilotes.Nouveautes.Nvidia(nv) == "Prêt pour Path of Exile 2, Rayman Legends Retold et Assetto Corsa EVO. 3 bugs corrigés.", "nouveautés NVIDIA : " + MesPilotes.Nouveautes.Nvidia(nv)); V(MesPilotes.Nouveautes.Nvidia("") == "", "sans notes, aucune phrase");
+        V(MesPilotes.Nouveautes.Phrase(new List<string> { "A1", "B1", "C1", "D1" }, 1) == "Prêt pour A1, B1, C1 et 1 autre jeu. 1 bug corrigé.", "beaucoup de jeux");
+        string am = "<h2>Highlights</h2><ul><li><b>New Game Support</b><ul><li>Rayman Legends Retold</li><li>Silver Palace</li></ul></li><li><b>Fixed Issues</b><ul><li>X</li><li>Y</li></ul></li></ul>";
+        V(MesPilotes.Nouveautes.Amd(am) == "Prêt pour Rayman Legends Retold et Silver Palace. 2 bugs corrigés.", "nouveautés AMD : " + MesPilotes.Nouveautes.Amd(am));
+
+        // Fiche
+        var fi = new Analyse { Ordinateur = "MSI B760M", Windows = "Microsoft Windows 11" }; fi.Composants.Add(C("Processeur", "Intel(R) Core(TM) i7", "", "", "")); fi.Composants.Add(C("Mémoire", "32 Go", "", "", "")); var casque = C("Son", "Casque de Zoe", "", "", ""); casque.DeviceId = @"BTHENUM\X"; fi.Composants.Add(casque);
+        string fiche = Fiche.Texte(fi, Fiche.Lignes(fi, new List<string> { "2560 × 1440, 144 Hz" }, "DDR5", "")); V(fiche.Contains("Processeur : Intel Core i7") && fiche.Contains("32 Go, DDR5") && fiche.Contains("144 Hz") && !fiche.Contains("Zoe"), "fiche du PC, sans nom personnel");
+
+        // Test de la carte graphique
+        Func<double, Chrono> ch = s => new Chrono { Carte = "G", Charge = 100, Score = s };
+        V(Math.Abs(Course.Ecart(ch(100), ch(88)).Value + 12) < 0.01 && Course.Phrase(-12) == "Test graphique : 12 % plus lent qu'avant." && Course.Phrase(3).Contains("même vitesse"), "avant et après un pilote graphique");
+        V(Course.Ecart(null, ch(1)) == null && Course.Ecart(ch(1), new Chrono { Carte = "Autre", Charge = 100, Score = 1 }) == null, "deux cartes différentes ne se comparent pas");
+        V(Course.Retenir(new List<double> { 100, 101, 99, 20, 100, 98 }) == 100, "un ralentissement passager ne compte pas");
+    }
+
+    /// <summary>Un petit fichier d'écran bleu fabriqué : noyau, pilote NVIDIA, anti-triche et un fichier de Windows.</summary>
+    static byte[] Vidage(uint code, int rang, ulong parametre, ulong pile1, ulong pile2)
+    {
+        var o = new byte[0x4000]; Action<int, byte[]> e = (i, b) => b.CopyTo(o, i);
+        e(0, System.Text.Encoding.ASCII.GetBytes("PAGEDU64")); e(0x38, BitConverter.GetBytes(code)); e(0x40 + 8 * rang, BitConverter.GetBytes(parametre)); e(0xF98, BitConverter.GetBytes(4));
+        e(0x2028, BitConverter.GetBytes(0x3000)); e(0x202C, BitConverter.GetBytes(64)); e(0x2030, BitConverter.GetBytes(0x2800)); e(0x2034, BitConverter.GetBytes(4));
+        e(0x3008, BitConverter.GetBytes(0xFFFFF80000000500)); e(0x3010, BitConverter.GetBytes(pile1)); e(0x3020, BitConverter.GetBytes(pile2));
+        var noms = new[] { "ntoskrnl.exe", "tcpip.sys", @"\SystemRoot\nvlddmkm.sys", "vgk.sys" };
+        for (int i = 0; i < 4; i++)
+        {
+            int n = 0x3400 + i * 0x100, d = 0x2800 + i * 0x90;
+            e(n, BitConverter.GetBytes(noms[i].Length)); e(n + 4, System.Text.Encoding.Unicode.GetBytes(noms[i]));
+            e(d, BitConverter.GetBytes(n)); e(d + 0x38, BitConverter.GetBytes(0xFFFFF80000000000 + ((ulong)i << 32))); e(d + 0x48, BitConverter.GetBytes(0x100000));
+        }
+        return o;
+    }
+
     static int Main(string[] args)
     {
         L.Anglais = false;
         if (args.Contains("--reseau")) return EnLigne();
         if (args.Contains("--installation")) return Installation();
+        if (args.Contains("--course"))
+        {
+            var un = Course.Mesurer(null); if (un == null) { Console.WriteLine("Carte non mesurable"); return 1; }
+            var deux = Course.Mesurer(un); Console.WriteLine(un.Carte + " | charge " + un.Charge + " | " + un.Score + " puis " + (deux == null ? "rien" : deux.Score.ToString()));
+            return deux == null ? 1 : 0;
+        }
         V(Moteur.VersionNvidia("32.0.15.6192") == "561.92", "version NVIDIA");
         V(Moteur.VersionNvidia("bizarre") == "bizarre", "version NVIDIA illisible");
         V(Moteur.DateWmi("20260909000000.******+***") == new DateTime(2026, 9, 9), "date WMI");
@@ -74,7 +180,7 @@ static class Tests
         Fabricant();
         Nouveautes();
         PourTous();
-        PremierEssai();
+        PremierEssai(); Utile();
         DeuxLangues();
         if (System.IO.Path.DirectorySeparatorChar == '\\') SousWindows();
         Console.WriteLine(ko == 0 ? "TOUT PASSE" : ko + " ECHEC(S)");
@@ -264,7 +370,7 @@ static class Tests
         V(Aide.Nettoyer(@"C:\Users\alice\x, PC-ALICE, Alice, aliceville", "alice", "PC-ALICE", @"C:\Users\alice") == @"[dossier personnel]\x, [nom], [nom], aliceville", "aide : nom masqué");
         V(Aide.Nom(new Composant { Nom = "Casque d'Alice", DeviceId = @"BTHENUM\X" }) == "Appareil Bluetooth" && Aide.Nom(new Composant { Nom = "RTX", DeviceId = @"PCI\X" }) == "RTX", "aide : appareils personnels masqués");
         var d = Demo.Creer(); string resume = Aide.Resume(d, "", Demo.Histoire());
-        V(resume.Contains("écran bleu") && resume.Contains("Logiciels à mettre à jour : 2") && !resume.Contains("Firefox"), "aide : résumé sans la liste des logiciels");
+        V(resume.Contains("cran bleu") && resume.Contains("Logiciels à mettre à jour : 2") && !resume.Contains("Firefox"), "aide : résumé sans la liste des logiciels");
     }
 
     /// <summary>En anglais, plus aucun mot français ne doit passer.</summary>
@@ -388,7 +494,7 @@ static class Tests
     /// <summary>Un dessin raté ne doit pas laisser un bouton barré d'une croix rouge, et la route ne doit jamais s'arrêter sur l'accueil.</summary>
     static void Ecran()
     {
-        string barre = "?", note = ""; int essais = 0; double parcouru = 0;
+        string barre = "?", note = ""; int essais = 0, incidents = 0; double parcouru = 0; var pages = new List<string>();
         var fil = new System.Threading.Thread(() =>
         {
             var tout = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -405,11 +511,28 @@ static class Tests
                 b.Refresh(); attendre(1000);
                 barre = (bool)typeof(System.Windows.Forms.Control).GetMethod("GetState", tout).Invoke(b, new object[] { 0x400000 }) ? "barre" : "";
                 note = string.Join("", Peinture.Incidents);
+
+                // Les pages : elles montent, se passent le relais en fondu, une ligne se clique, et « Retour » ramène d'où l'on vient.
+                Action<string> appeler = nom => typeof(Fenetre).GetMethod(nom, tout, null, Type.EmptyTypes, null).Invoke(f, null);
+                var page = (System.Windows.Forms.Control)typeof(Fenetre).GetField("choix", tout).GetValue(f);
+                Func<string> titre = () => page.Visible ? page.Controls.OfType<Mot>().First().Text : "-";
+                Func<bool> fondu = () => typeof(Fenetre).GetField("relais", tout).GetValue(f) != null;
+                Func<System.Windows.Forms.Control, IEnumerable<System.Windows.Forms.Control>> dedans = null; dedans = c => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(dedans(x)));
+                appeler("Options"); attendre(1500); pages.Add(titre());
+                var ligne = dedans(page).OfType<Rang>().First(x => x.Icone == Icone.Fiche); var mot = ligne.Controls.OfType<Mot>().First();
+                typeof(System.Windows.Forms.Control).GetMethod("OnClick", tout).Invoke(mot, new object[] { EventArgs.Empty });
+                pages.Add(fondu() ? "fondu" : "sans fondu"); attendre(900); pages.Add(titre()); pages.Add(fondu() ? "bloqué" : "fini");
+                appeler("Revenir"); attendre(600); pages.Add(titre());
+                foreach (string nom in new[] { "EcranSante", "Choisir", "EcranHistorique", "EcranAide" }) { appeler(nom); attendre(60); }   // sans attendre la fin du fondu
+                attendre(600); pages.Add(titre()); appeler("Fermer"); attendre(1500); pages.Add(titre());
+                incidents = Peinture.Incidents.Length;
             }
         });
         fil.SetApartmentState(System.Threading.ApartmentState.STA); fil.Start(); fil.Join(); Fenetre.ToujoursAnimer = false;
         Console.WriteLine("::notice title=Ecran::" + (int)parcouru + " metres en 4 s, " + essais + " dessins, bouton [" + barre + "], note [" + note + "]");
         V(barre == "" && essais > 1 && note.Contains("essai"), "un bouton mal dessiné se redessine tout seul");
+        Console.WriteLine("::notice title=Pages::" + string.Join(", ", pages) + ", incidents " + incidents);
+        V(string.Join("|", pages) == string.Join("|", new[] { "Options", "fondu", L.T("PC de démonstration", "Demo PC"), "fini", "Options", L.T("Besoin d'aide ?", "Need help?"), "-" }) && incidents == 1, "les pages s'enchaînent en fondu, une ligne se clique et « Retour » ramène d'où l'on vient");
         V(parcouru > 40, "la route défile sans fin sur l'accueil");
     }
 

@@ -2,9 +2,25 @@
 
 [English](README.en.md)
 
-Application Windows en un seul fichier : elle détecte les composants du PC et met à jour leurs pilotes et les logiciels courants en un clic. Elle fait aussi un bilan de santé du PC.
+**Tous les pilotes de ton PC, à jour en un clic.** Une application Windows en un seul fichier : elle détecte les composants du PC, met à jour leurs pilotes et les logiciels courants, et fait un bilan de santé.
 
-**[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)**
+**[Télécharger MyDrivers.exe](https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe)** (gratuit, Windows 10 ou 11, 64 bits)
+
+<p align="center"><img src="docs/accueil-fr.jpg" width="860" alt="L'accueil de My Drivers : 5 mises à jour prêtes"></p>
+
+- **Rien ne s'installe sans ton clic**, et un point de restauration est demandé avant.
+- **Sources officielles seulement**, signatures contrôlées avant de lancer quoi que ce soit.
+- **Retour en arrière** : l'ancien pilote est copié avant chaque mise à jour, s'il reste au moins 8 Go libres.
+- **Vérification après** : écran, son, réseau et Bluetooth répondent-ils encore ?
+- **Rien n'est envoyé** : pas de compte, pas de publicité, pas de statistiques.
+
+| **Choisir** ce qui est installé | **Santé du PC**, en phrases simples |
+|---|---|
+| <img src="docs/choisir-fr.jpg" alt="La liste des mises à jour à cocher"> | <img src="docs/sante-fr.jpg" alt="Le bilan de santé"> |
+| **Fiche du PC**, prête à copier | **C'est bon**, le jour se lève |
+| <img src="docs/fiche-fr.jpg" alt="La fiche du PC"> | <img src="docs/fin-fr.jpg" alt="La fin des mises à jour"> |
+
+Les images viennent du mode démonstration (`--demo`).
 
 ## D'où viennent les pilotes
 
@@ -25,16 +41,31 @@ Un pilote sorti depuis moins de 7 jours attend, le temps que ses bugs graves soi
 
 Seuls les logiciels de tous les jours sont mis à jour d'office (liste en haut de `Logiciels.cs`). Les autres sont à cocher. Une version qui ne peut pas s'installer (refusée par Windows ou par winget) n'est plus cochée d'office : elle attend la version suivante.
 
+Un nouveau pilote graphique dit ce qu'il apporte quand NVIDIA ou AMD publie ses notes (`Nouveautes.cs`). Les autres fabricants n'en publient pas sous une forme lisible par une application.
+
+Chaque composant reçoit une réponse : à jour, fourni par Windows, ou à voir sur la page officielle du fabricant. Un appareil inconnu est nommé grâce à ses numéros (`Inconnu.cs`).
+
 Les téléchargements se font à plusieurs, à l'avance (`Reserve.cs`). Les installations restent une par une, pour que deux pilotes ne se gênent pas.
 
 ## Bilan de santé
 
 « Santé du PC » lit l'état des disques, la place libre, les écrans bleus des 30 derniers jours, les températures que Windows connaît, la mémoire et la batterie. Rien n'est réparé ni envoyé. La température du processeur n'est pas lue : Windows ne la donne pas.
 
+Il repère aussi (`Reglages.cs`, `Menage.cs`, `Plantage.cs`) :
+
+- un écran réglé sous sa vitesse, une mémoire sous la vitesse annoncée par sa référence ;
+- un BIOS ancien, avec le lien officiel. My Drivers n'installe jamais un BIOS ;
+- le pilote en cause après un écran bleu, avec un retour à la version d'avant si l'écran bleu a suivi la mise à jour ;
+- les anciens pilotes à nettoyer. La version utilisée et celle d'avant sont gardées, et rien n'est supprimé de force.
+
+« Fiche de mon PC » donne tous les composants à copier, sans numéro de série ni nom.
+
 ## Pendant et après l'installation
 
 - Rien ne s'installe sur batterie, ni pendant un jeu (sauf si on insiste).
 - Ensuite, l'application vérifie que le son, l'écran, le réseau et le Bluetooth répondent encore, et propose l'ancien pilote sinon. Si un redémarrage est demandé, le test se fait à l'ouverture suivante.
+- Un petit test de la carte graphique (`Course.cs`) tourne avant et après son nouveau pilote. Sous 5 % d'écart, il ne conclut rien. S'il est plus lent, l'ancien pilote est proposé.
+- « Options », puis « Installation propre » : remet les réglages NVIDIA à zéro, ou ouvre l'outil officiel d'AMD.
 - « Options », puis « Historique » : ce qui a été installé, quand, et l'ancienne version.
 
 ## Demander de l'aide
@@ -94,9 +125,11 @@ Sous Windows, double-clic sur `compiler.bat` (aucun outil à installer). Sous Li
 
 Polices embarquées, licences dans `polices/` : Barlow (SIL Open Font License) et Yellowtail (Apache 2.0).
 
+Noms des composants inconnus : listes publiques `pci.ids` et `usb.ids`, sources et licences dans `noms/`.
+
 ## Licence
 
-Copyright (C) 2026 Ir0niK1. My Drivers est un logiciel libre sous licence GNU GPL, version 3 ou ultérieure (voir `LICENSE`), fourni sans aucune garantie. Les polices gardent leur propre licence.
+Copyright (C) 2026 Ir0niK1. My Drivers est un logiciel libre sous licence GNU GPL, version 3 ou ultérieure (voir `LICENSE`), fourni sans aucune garantie. Les polices et les listes de noms gardent leur propre licence.
 
 ## Le décor
 

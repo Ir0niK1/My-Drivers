@@ -10,11 +10,13 @@ using Microsoft.Win32;
 
 namespace MesPilotes
 {
-    public enum Etat { Info, Rien, AJour, AVerifier, MiseAJour, Probleme }
+    public enum Etat { Info, Rien, Windows, AJour, AVerifier, MiseAJour, Probleme }
 
     public class Composant
     {
         public string Categorie = "", Nom = "", Fournisseur = "", Version = "", Classe = "", Detail = "", Inf = "", DeviceId = "";
+        public Outil Chez;                       // où regarder quand My Drivers ne peut pas vérifier lui-même
+        public bool Identifie;                   // appareil sans pilote, nommé d'après ses numéros
         public DateTime? Date;
         public Etat Etat = Etat.Info;
         public List<string> Ids = new List<string>();
@@ -40,6 +42,8 @@ namespace MesPilotes
         public DateTime? Sortie;                 // mise en ligne par le fabricant
         public bool Recent;                      // tout juste sorti : on attend de savoir s'il pose problème
         public bool ACocher;                     // logiciel que tout le monde ne veut pas mettre à jour d'office
+        public string Nouveautes = "", Page = "";   // ce que la version apporte, et la page du fabricant
+        public bool Propre;                      // installation propre de la carte graphique
         public string Avant = "";                // version actuelle, pour un logiciel
         /// <summary>Jamais installé d'office : à cocher dans « Choisir ».</summary>
         public bool APart { get { return Firmware || Retire || Recent || ACocher || Bloque != ""; } }
@@ -63,12 +67,12 @@ namespace MesPilotes
     /// <summary>L'outil ou la page officielle d'un fabricant.</summary>
     public class Outil
     {
-        public string Titre = "", Explication = "", Bouton = "", Programme = "", Arguments = "";
+        public string Titre = "", Explication = "", Bouton = "", Programme = "", Arguments = "", Marque = "";
     }
 
     public class Analyse
     {
-        public string Ordinateur = "", Windows = "", ErreurWindowsUpdate = "", NouvelleVersion = "", VersionAmd = "", VersionWindows = "", VersionChipsetAmd = "", FabricantCarte = "", ModeleCarte = "";
+        public string Ordinateur = "", Windows = "", ErreurWindowsUpdate = "", NouvelleVersion = "", VersionAmd = "", VersionWindows = "", VersionChipsetAmd = "", FabricantCarte = "", ModeleCarte = "", DernierBios = "";
         public int Build;
         public bool X64 = true;
         public List<Composant> Composants = new List<Composant>();
@@ -77,7 +81,11 @@ namespace MesPilotes
         public List<string> Avertissements = new List<string>();
         public List<MajPilote> Mises = new List<MajPilote>();
         public List<Outil> Outils = new List<Outil>();
-        public List<Constat> Sante = new List<Constat>();
+        public List<Constat> Sante = new List<Constat>(), Releve = new List<Constat>();   // Releve : la partie qui ne dépend pas des mises à jour
+        public Outil SiteFabricant;                                      // site officiel de la carte mère ou du PC
+        public MajPilote Graphique;                                      // dernier pilote NVIDIA, même déjà installé
+        public Plantage Plantage;
+        public List<PiloteRange> Superflus = new List<PiloteRange>();
     }
 
     /// <summary>Échec qui se répéterait à chaque essai : la même version n'est plus proposée d'office.</summary>
@@ -234,16 +242,19 @@ namespace MesPilotes
                 };
                 List<string> hw; if (ids.TryGetValue(id, out hw)) c.Ids = hw;
                 var actuel = PiloteActuel(id); if (actuel[0] != "") { c.Version = actuel[0]; c.Inf = actuel[1]; }
-                if (panne) c.Detail = Panne(pannes[id]);
+                if (panne) { c.Detail = Panne(pannes[id]); Inconnu.Identifier(c, pannes[id]); }
                 if (Contient(c.Fournisseur, "nvidia") && classe.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase)) c.Version = VersionNvidia(c.Version);
                 bruts.Add(c);
             }
             foreach (var p in pannes.Where(p => !vus.Contains(p.Key)))
-                bruts.Add(new Composant
+            {
+                var c = new Composant
                 {
                     Categorie = "Autre", Nom = string.IsNullOrEmpty(noms[p.Key]) ? L.T("Périphérique inconnu", "Unknown device") : noms[p.Key],
                     Etat = Etat.Probleme, Detail = Panne(p.Value), Ids = ids[p.Key], DeviceId = p.Key
-                });
+                };
+                Inconnu.Identifier(c, p.Value); bruts.Add(c);
+            }
 
             foreach (var c in bruts.Where(c => c.Etat == Etat.Probleme && EstManetteFantome(c.DeviceId) && HidHide()))
             { c.Etat = Etat.Info; c.Nom = "Xbox Synthetic Gamepad"; c.Detail = L.T("Fausse manette de Windows, bloquée par HidHide. Tes vraies manettes ne sont pas touchées.", "A made-up Windows gamepad, blocked by HidHide. Your real gamepads aren't affected."); }
@@ -251,9 +262,13 @@ namespace MesPilotes
             a.VersionAmd = VersionAmd(); a.VersionChipsetAmd = VersionChipsetAmd(); a.FabricantCarte = fabCarte; a.ModeleCarte = modeleCarte;
             a.Composants.AddRange(Regrouper(bruts));
             a.Outils = OutilsPour(fabPc, modelePc, fabCarte, modeleCarte, cpu, a.Composants);
+            a.SiteFabricant = SiteDe(fabPc, modelePc, fabCarte, modeleCarte);
             Marquer(a);
             dire(L.T("Bilan de santé du PC…", "Checking PC health…"));
-            a.Sante = Sante.Examiner();
+            a.Releve = Sante.Examiner();
+            try { a.Plantage = Enquete.Chercher(a); } catch (Exception) { }   // fichier illisible : on ne dit rien
+            try { a.Superflus = Menage.Chercher(); } catch (Exception) { }
+            Sante.Completer(a);
             return a;
         }
 
@@ -338,9 +353,27 @@ namespace MesPilotes
             catch (Exception) { return false; }
         }
 
-        static Outil Page(string titre, string explication, string url)
+        static Outil Page(string marque, string titre, string explication, string url)
         {
-            return new Outil { Titre = titre, Explication = explication, Bouton = L.T("Ouvrir le site", "Open the site"), Programme = "explorer.exe", Arguments = "\"" + url + "\"" };
+            return new Outil { Marque = marque, Titre = titre, Explication = explication, Bouton = L.T("Ouvrir le site", "Open the site"), Programme = "explorer.exe", Arguments = "\"" + url + "\"" };
+        }
+
+        /// <summary>PC de marque : le site du fabricant du PC. PC monté : celui de la carte mère. Null si la marque n'est pas connue.</summary>
+        public static Outil SiteDe(string fabPc, string modelePc, string fabCarte, string modeleCarte)
+        {
+            bool marque = Contient(fabPc, "dell", "alienware", "hewlett", "lenovo", "acer") || Regex.IsMatch(fabPc ?? "", @"\bHP\b", RegexOptions.IgnoreCase);
+            string fab = marque ? fabPc : (string.IsNullOrEmpty(fabCarte) ? fabPc : fabCarte);
+            string cherche = L.T("Cherche « ", "Search for “") + (marque ? modelePc : modeleCarte) + L.T(" » : BIOS, chipset, son, réseau.", "”: BIOS, chipset, sound, network.");
+            Func<string, string, string, Outil> p = (m, titre, url) => Page(m, titre, cherche, url);
+            if (Contient(fab, "micro-star", "msi")) return p("MSI", L.T("Carte mère MSI", "MSI motherboard"), "https://www.msi.com/support/download");
+            if (Contient(fab, "asus")) return p("ASUS", "ASUS", "https://www.asus.com/support/download-center/");
+            if (Contient(fab, "gigabyte")) return p("Gigabyte", L.T("Carte mère Gigabyte", "Gigabyte motherboard"), "https://www.gigabyte.com/Support");
+            if (Contient(fab, "asrock")) return p("ASRock", L.T("Carte mère ASRock", "ASRock motherboard"), "https://www.asrock.com/support/index.asp");
+            if (Contient(fab, "dell", "alienware")) return p("Dell", "PC Dell", "https://www.dell.com/support/home");
+            if (Contient(fab, "hewlett") || Regex.IsMatch(fab ?? "", @"\bHP\b", RegexOptions.IgnoreCase)) return p("HP", "PC HP", "https://support.hp.com/drivers");
+            if (Contient(fab, "lenovo")) return p("Lenovo", "PC Lenovo", "https://support.lenovo.com");
+            if (Contient(fab, "acer")) return p("Acer", "PC Acer", "https://www.acer.com/support");
+            return null;
         }
 
         public static List<Outil> OutilsPour(string fabPc, string modelePc, string fabCarte, string modeleCarte, string cpu, List<Composant> comps)
@@ -354,34 +387,20 @@ namespace MesPilotes
                 string exe = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                     @"NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe");
                 if (File.Exists(exe))
-                    r.Add(new Outil { Titre = L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), Explication = L.T("Onglet Pilotes, puis Télécharger et Installer.", "Drivers tab, then Download and Install."), Bouton = L.T("Ouvrir NVIDIA App", "Open NVIDIA App"), Programme = "explorer.exe", Arguments = "\"" + exe + "\"" });
+                    r.Add(new Outil { Titre = L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), Explication = L.T("Onglet Pilotes, puis Télécharger et Installer.", "Drivers tab, then Download and Install."), Bouton = L.T("Ouvrir NVIDIA App", "Open NVIDIA App"), Programme = "explorer.exe", Arguments = "\"" + exe + "\"", Marque = "NVIDIA" });
                 else
-                    r.Add(Page(L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), L.T("Installe NVIDIA App, puis va dans l'onglet Pilotes.", "Install NVIDIA App, then open the Drivers tab."), "https://www.nvidia.com/en-us/software/nvidia-app/"));
+                    r.Add(Page("NVIDIA", L.T("Carte graphique NVIDIA", "NVIDIA graphics card"), L.T("Installe NVIDIA App, puis va dans l'onglet Pilotes.", "Install NVIDIA App, then open the Drivers tab."), "https://www.nvidia.com/en-us/software/nvidia-app/"));
             }
             if (a(new[] { "radeon", "amd" }) || Contient(cpu, "ryzen", "amd"))
-                r.Add(Page(L.T("AMD (graphique et chipset)", "AMD (graphics and chipset)"), L.T("Prends l'outil de détection automatique.", "Get the auto-detect tool."), "https://www.amd.com/en/support/download/drivers.html"));
+                r.Add(Page("AMD", L.T("AMD (graphique et chipset)", "AMD (graphics and chipset)"), L.T("Prends l'outil de détection automatique.", "Get the auto-detect tool."), "https://www.amd.com/en/support/download/drivers.html"));
 
-            // PC de marque : le fabricant du PC. PC monté : le fabricant de la carte mère.
-            bool marque = Contient(fabPc, "dell", "alienware", "hewlett", "lenovo", "acer") || Regex.IsMatch(fabPc ?? "", @"\bHP\b", RegexOptions.IgnoreCase);
-            string fab = marque ? fabPc : (string.IsNullOrEmpty(fabCarte) ? fabPc : fabCarte);
-            string modele = marque ? modelePc : modeleCarte;
-            string cherche = L.T("Cherche « ", "Search for “") + modele + L.T(" » : chipset, son, réseau.", "”: chipset, sound, network.");
-            if (Contient(fab, "micro-star", "msi"))
-            {
-                if (AppStore("9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p"))
-                    r.Add(new Outil { Titre = L.T("Carte mère MSI", "MSI motherboard"), Explication = L.T("Support, Live Update, Analyse. Ne coche pas Norton.", "Support, Live Update, Scan. Don't tick Norton."), Bouton = L.T("Ouvrir MSI Center", "Open MSI Center"), Programme = "explorer.exe", Arguments = @"shell:AppsFolder\9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p!App" });
-                else r.Add(Page(L.T("Carte mère MSI", "MSI motherboard"), cherche, "https://www.msi.com/support/download"));
-            }
-            else if (Contient(fab, "asus")) r.Add(Page("ASUS", cherche, "https://www.asus.com/support/download-center/"));
-            else if (Contient(fab, "gigabyte")) r.Add(Page(L.T("Carte mère Gigabyte", "Gigabyte motherboard"), cherche, "https://www.gigabyte.com/Support"));
-            else if (Contient(fab, "asrock")) r.Add(Page(L.T("Carte mère ASRock", "ASRock motherboard"), cherche, "https://www.asrock.com/support/index.asp"));
-            else if (Contient(fab, "dell", "alienware")) r.Add(Page("PC Dell", cherche, "https://www.dell.com/support/home"));
-            else if (Contient(fab, "hewlett") || Regex.IsMatch(fab ?? "", @"\bHP\b", RegexOptions.IgnoreCase)) r.Add(Page("PC HP", cherche, "https://support.hp.com/drivers"));
-            else if (Contient(fab, "lenovo")) r.Add(Page("PC Lenovo", cherche, "https://support.lenovo.com"));
-            else if (Contient(fab, "acer")) r.Add(Page("PC Acer", cherche, "https://www.acer.com/support"));
+            var site = SiteDe(fabPc, modelePc, fabCarte, modeleCarte);
+            if (site != null && site.Marque == "MSI" && AppStore("9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p"))
+                r.Add(new Outil { Titre = site.Titre, Marque = "MSI", Explication = L.T("Support, Live Update, Analyse. Ne coche pas Norton.", "Support, Live Update, Scan. Don't tick Norton."), Bouton = L.T("Ouvrir MSI Center", "Open MSI Center"), Programme = "explorer.exe", Arguments = @"shell:AppsFolder\9426MICRO-STARINTERNATION.MSICenter_kzh8wxbdkxb8p!App" });
+            else if (site != null) r.Add(site);
 
             if (Contient(cpu, "intel") || a(new[] { "intel" }) || comps.Any(c => Contient(c.Nom, "intel") && (c.Categorie == "Réseau" || c.Categorie == "Bluetooth")))
-                r.Add(Page(L.T("Intel (Wi-Fi, Bluetooth, graphique)", "Intel (Wi-Fi, Bluetooth, graphics)"), L.T("Installe l'assistant Intel, il cherche tout seul.", "Install the Intel assistant, it searches by itself."), "https://www.intel.com/content/www/us/en/support/detect.html"));
+                r.Add(Page("Intel", L.T("Intel (Wi-Fi, Bluetooth, graphique)", "Intel (Wi-Fi, Bluetooth, graphics)"), L.T("Installe l'assistant Intel, il cherche tout seul.", "Install the Intel assistant, it searches by itself."), "https://www.intel.com/content/www/us/en/support/detect.html"));
             return r;
         }
 
@@ -426,6 +445,7 @@ namespace MesPilotes
             Rappeler(a, Historique.Lire());
             Patienter(a, DateTime.Today);
             Marquer(a);
+            Sante.Completer(a);
         }
 
         public const int Attente = 7;
@@ -587,22 +607,40 @@ namespace MesPilotes
 
         public static void Marquer(Analyse a)
         {
-            foreach (var c in a.Composants.Where(c => c.Etat == Etat.MiseAJour || c.Etat == Etat.AJour || c.Etat == Etat.AVerifier || c.Etat == Etat.Rien))
+            foreach (var c in a.Composants.Where(c => c.Etat != Etat.Info))
             {
+                c.Chez = null;
                 bool dispo = a.Mises.Any(m => m.Bloque == "" && Cibles(a, m).Contains(c));
-                bool verifie = c.Membres.Count > 0 ? c.Membres.All(x => x.Ids.Any(a.AJour.Contains)) : c.Ids.Any(a.AJour.Contains);
-                bool chezFabricant = !Contient(c.Fournisseur, "microsoft") && (
-                    (c.Categorie == "Carte graphique" && a.Outils.Any(o => MemeMarque(o.Titre, c.Nom + " " + c.Fournisseur))) ||
-                    ((c.Categorie == "Réseau" || c.Categorie == "Bluetooth" || c.Categorie == "Son" || c.Categorie == "Chipset et carte mère") && a.Outils.Count > 0));
-                c.Etat = dispo ? Etat.MiseAJour : verifie ? Etat.AJour : chezFabricant ? Etat.AVerifier : Etat.Rien;
+                if (c.Etat == Etat.Probleme) { if (!dispo && c.Detail == Panne(28)) c.Chez = ChezQui(a, c) ?? a.SiteFabricant ?? Catalogue(c); continue; }
+                var l = c.Membres.Count > 0 ? c.Membres : new List<Composant> { c };
+                bool deWindows = l.All(FourniParWindows), verifie = l.All(x => x.Ids.Any(a.AJour.Contains) || FourniParWindows(x)) && !deWindows;
+                bool aVoir = new[] { "Carte graphique", "Réseau", "Bluetooth", "Son", "Chipset et carte mère" }.Contains(c.Categorie);
+                var chez = !dispo && !verifie && !deWindows && aVoir ? ChezQui(a, c) : null;
+                c.Etat = dispo ? Etat.MiseAJour : verifie ? Etat.AJour : deWindows ? Etat.Windows : chez != null ? Etat.AVerifier : Etat.Rien;
+                if (c.Etat == Etat.AVerifier) c.Chez = chez;
             }
             a.Composants = a.Composants.OrderBy(c => c.Etat == Etat.Probleme ? 0 : c.Etat == Etat.MiseAJour ? 1 : 2)
                 .ThenBy(c => { int i = Array.IndexOf(Ordre, c.Categorie); return i < 0 ? 99 : i; }).ThenBy(c => c.Nom).ToList();
         }
 
-        static bool MemeMarque(string titre, string s)
+        /// <summary>Livré et mis à jour avec Windows : tous ces pilotes portent la date du 21 juin 2006 ou un fichier sans numéro « oem ».</summary>
+        public static bool FourniParWindows(Composant c)
         {
-            return new[] { "nvidia", "amd", "intel" }.Any(m => Contient(titre, m) && Contient(s, m));
+            return Contient(c.Fournisseur, "microsoft") || (c.Inf != "" && !c.Inf.StartsWith("oem", StringComparison.OrdinalIgnoreCase)) || (c.Date == new DateTime(2006, 6, 21) && c.Version.StartsWith("10.0."));
+        }
+
+        /// <summary>L'outil officiel qui s'occupe de ce composant : le fabricant de la puce s'il en a un, sinon celui de la carte mère ou du PC.</summary>
+        static Outil ChezQui(Analyse a, Composant c)
+        {
+            string s = c.Nom + " " + c.Fournisseur;
+            var puce = c.Categorie == "Son" ? null : a.Outils.FirstOrDefault(o => new[] { "NVIDIA", "AMD", "Intel" }.Contains(o.Marque) && Contient(s, o.Marque == "AMD" ? new[] { "amd", "advanced micro", "radeon" } : new[] { o.Marque }));
+            return puce ?? (c.Categorie == "Carte graphique" ? null : a.Outils.FirstOrDefault(o => a.SiteFabricant != null && o.Marque == a.SiteFabricant.Marque));
+        }
+
+        static Outil Catalogue(Composant c)
+        {
+            string id = Fabricants.IdPrecis(c) ?? c.Ids.FirstOrDefault(); if (id == null) return null;
+            return Page("Microsoft", L.T("Catalogue Microsoft", "Microsoft catalog"), "", "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id));
         }
 
         /// <summary>Demande à Windows un point de restauration. Renvoie faux si la protection du système est coupée.</summary>
@@ -789,9 +827,10 @@ namespace MesPilotes
             {
                 case Etat.Probleme: return c.Detail;
                 case Etat.MiseAJour: return L.T("Mise à jour prête", "Update ready");
-                case Etat.AVerifier: return L.T("Non vérifié", "Not checked");
+                case Etat.AVerifier: return c.Chez == null ? L.T("Rien de plus récent trouvé", "Nothing newer found") : L.T("À voir chez ", "Check with ") + c.Chez.Marque;
+                case Etat.Windows: return L.T("Fourni par Windows, rien à faire", "Comes with Windows, nothing to do");
                 case Etat.AJour: return L.T("À jour (vérifié)", "Up to date (checked)");
-                case Etat.Rien: return L.T("Rien à installer", "Nothing to install");
+                case Etat.Rien: return L.T("Rien de plus récent trouvé", "Nothing newer found");
                 default: return c.Detail;
             }
         }

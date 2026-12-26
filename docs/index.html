@@ -6,115 +6,133 @@
 <meta name="description" content="My Drivers met à jour les pilotes et les logiciels d'un PC Windows en un clic. Free Windows app that updates your drivers and apps in one click.">
 <meta name="viewport" content="width=device-width">
 <link rel="icon" href="icone.png">
+<meta name="theme-color" content="#080f13">
+<meta property="og:title" content="My Drivers">
+<meta property="og:description" content="Tous les pilotes de ton PC, à jour en un clic. Every driver on your PC, updated in one click.">
+<meta property="og:image" content="https://ir0nik1.github.io/My-Drivers/accueil-fr.jpg">
 <style>
 @font-face{font-family:Barlow;src:url(Barlow-Regular.ttf);font-display:swap}
 @font-face{font-family:Barlow;font-weight:500;src:url(Barlow-Medium.ttf);font-display:swap}
 @font-face{font-family:Barlow;font-weight:600;src:url(Barlow-SemiBold.ttf);font-display:swap}
 @font-face{font-family:Yellowtail;src:url(Yellowtail-Regular.ttf);font-display:swap}
-:root{color-scheme:dark;--nuit:#080f13;--ivoire:#f4efe6;--doux:#c3d0cf;--rose:#ff6fae;--orange:#ffb27a}
+:root{color-scheme:dark;--nuit:#080f13;--bloc:#111b20;--case:#202d33;--filet:#233036;--ivoire:#f4efe6;--doux:#b4c2c2;--rose:#ff6fae;--orange:#ffb27a}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--nuit);color:var(--ivoire);font:17px/1.55 Barlow,"Segoe UI",sans-serif;overflow-x:clip}
+body{margin:0;background:var(--nuit);color:var(--ivoire);font:18px/1.55 Barlow,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 html[lang=fr] [lang=en],html[lang=en] [lang=fr]{display:none}
 a{color:inherit;text-underline-offset:4px}
 :focus-visible{outline:2px solid var(--orange);outline-offset:3px}
-header,section,footer{padding-inline:max(5vw,20px)}
+header,section,footer{padding-inline:max(5vw,21px)}
 .dans{max-width:1160px;margin-inline:auto}
-header{position:relative;padding-bottom:0;overflow:hidden;background:#0d3440}
-.ciel{position:absolute;inset:0;width:100%;height:100%}
-header .dans{position:relative}
-nav{display:flex;align-items:center;gap:24px;padding-block:18px}
-nav b{font:400 36px/1.2 Yellowtail,cursive;color:var(--rose);margin-right:auto}
-nav button{font:inherit;color:inherit;background:none;border:0;text-decoration:underline;text-underline-offset:4px;min-height:44px;cursor:pointer}
-h1,h2{font-weight:500;line-height:1.08;margin:0;text-wrap:balance}
-h1{font-size:clamp(38px,5.4vw,58px);max-width:13em;margin-top:clamp(24px,5vw,64px)}
-h2{font-size:clamp(28px,3.4vw,38px)}
-.intro{max-width:32em;font-size:19px;margin:18px 0 26px}
-.bouton{display:inline-block;background:var(--rose);color:#1c0510;font-weight:600;font-size:19px;padding:14px 28px;border-radius:4px;text-decoration:none}
+header{position:relative;isolation:isolate}
+.ciel{position:absolute;z-index:-1;inset:0 0 auto;height:min(890px,100%);background:linear-gradient(#080f1366,#080f1366 34%,var(--nuit)),url(route.jpg) center 30%/cover}
+nav{display:flex;align-items:center;gap:21px;padding-block:21px}
+nav b{font:400 34px/1.2 Yellowtail,cursive;color:var(--rose);margin-right:auto}
+nav a,nav button{font:500 16px/1 Barlow,"Segoe UI",sans-serif;color:inherit;background:none;border:0;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0;cursor:pointer}
+nav a:hover,nav button:hover{text-decoration:underline;text-underline-offset:5px}
+h1,h2{font-weight:500;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6.4vw,72px);line-height:1.04;max-width:11em;margin-top:clamp(34px,6vw,89px)}
+h2{font-size:clamp(30px,4vw,44px);line-height:1.1}
+h3{font-weight:600;font-size:20px;line-height:1.3;margin:21px 0 0}
+p{text-wrap:pretty}
+.intro{max-width:31em;font-size:20px;margin:21px 0 34px;color:#dbe4e1}
+.bouton{display:inline-block;background:var(--rose);color:#1c0510;font-weight:600;font-size:19px;line-height:1.3;padding:15px 34px;border-radius:13px;text-decoration:none;transition:background .2s}
 .bouton:hover{background:#ff8dbf}
-.note{color:var(--doux);font-size:15px;margin:12px 0 0}
-.fenetre{display:block;width:100%;height:auto;border-radius:8px;box-shadow:0 24px 60px #0009}
-header .fenetre{max-width:860px;margin:clamp(32px,5vw,56px) auto 0;border-radius:8px 8px 0 0}
-section{padding-block:clamp(48px,7vw,88px)}
-.deux{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:clamp(28px,5vw,64px);align-items:center}
-.points{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:30px 44px;margin:32px 0 0}
-dt{font-weight:600;font-size:20px}
-dd{margin:4px 0 0;color:var(--doux)}
-.route{background:#0d3440}
-.jour{background:#f3d2a4;color:#0b2028}
-.jour ol{padding-left:1.3em;max-width:44em}.jour li{margin-block:10px}
-table{border-collapse:collapse;width:100%;margin-top:26px}
-td{padding:12px 16px 12px 0;border-top:1px solid #1f3036;vertical-align:top}td:first-child{font-weight:600;width:34%}
-footer{padding-block:28px 40px;color:var(--doux);font-size:15px;border-top:1px solid #1f3036}
+.note{color:var(--doux);font-size:16px;margin:13px 0 0}
+.fenetre{display:block;width:100%;height:auto;border-radius:13px;box-shadow:0 0 0 1px #ffffff14,0 34px 89px #000c}
+html[lang=fr] .fenetre[lang=en],html[lang=en] .fenetre[lang=fr]{display:none}
+header .fenetre{margin-top:clamp(34px,6vw,72px)}
+section{padding-block:clamp(55px,8vw,110px)}
+.sous{color:var(--doux);max-width:36em;margin:13px 0 0;font-size:19px}
+.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:13px;margin-top:34px}
+.carte{background:var(--bloc);border-radius:21px;padding:26px}
+.carte p{margin:5px 0 0;color:var(--doux);font-size:17px}
+.carte svg{display:block;width:44px;height:44px;padding:9px;border-radius:12px;background:var(--case);fill:none;stroke:var(--ivoire);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.deux{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(34px,5vw,72px);align-items:center}
+.deux+.deux{margin-top:clamp(72px,10vw,144px)}
+.envers>:first-child{order:2}.envers{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}
+.liste{background:var(--bloc);border-radius:21px;margin:34px 0 0;padding:0 26px}
+.liste div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:5px 26px;padding:17px 0;border-top:1px solid var(--filet)}
+.liste div:first-child{border-top:0}
+dt{font-weight:600}dd{margin:0;color:var(--doux)}
+ol{margin:34px 0 0;padding:0 26px;list-style:none;counter-reset:n;background:var(--bloc);border-radius:21px}
+li{counter-increment:n;position:relative;padding:17px 0 17px 47px;border-top:1px solid var(--filet);color:var(--doux)}
+li:first-child{border-top:0}li b{color:var(--ivoire);font-weight:600;display:block}
+li::before{content:counter(n);position:absolute;left:0;top:19px;width:28px;height:28px;border-radius:50%;background:var(--case);color:var(--ivoire);font-weight:600;font-size:15px;line-height:28px;text-align:center}
+.fin{text-align:center}.fin .note{margin-bottom:55px}.fin h2{margin-bottom:26px}
+footer{padding-block:34px 55px;color:var(--doux);font-size:15px}
 code{font-size:.92em;overflow-wrap:anywhere}
-@media(max-width:760px){.deux{grid-template-columns:minmax(0,1fr)}nav{gap:14px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:820px){.deux,.envers{grid-template-columns:minmax(0,1fr)}.envers>:first-child{order:0}.liste div{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
 <body>
 <header>
-<svg class="ciel" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-<defs>
-<linearGradient id="c" x2="0" y2="1"><stop stop-color="#06151f"/><stop offset=".5" stop-color="#0d3440"/><stop offset=".84" stop-color="#4a5a50"/><stop offset="1" stop-color="#d08748"/></linearGradient>
-<radialGradient id="h"><stop stop-color="#ffc98a" stop-opacity=".85"/><stop offset=".25" stop-color="#ff9d4d" stop-opacity=".35"/><stop offset="1" stop-color="#ff9d4d" stop-opacity="0"/></radialGradient>
-</defs>
-<path fill="url(#c)" d="M0 0h1200v432H0z"/>
-<path fill="#07202a" opacity=".75" d="M0 372c120-40 230-10 380 20s320 30 440 40 220-70 380-60v70H0z"/>
-<path fill="#07202a" d="M560 430v-46h22v-26h18v-28h24v54h12v-72h26v60h16v-26h22v44h14v40z"/>
-<path fill="#0a1a21" d="M0 430h1200v270H0z"/>
-<path fill="#10242b" d="M836 430 260 700h960L846 430z"/>
-<path fill="#f2e3c8" opacity=".8" d="m833 440-14 14h4l12-14zm-26 26-34 34h9l28-34zm-52 54-62 60h16l52-60zm-92 86-94 94h28l80-94z"/>
-<g fill="none" stroke="#040d12"><path stroke-width="8" d="M1110 700V130q0-14-14-14h-40"/><path stroke-width="5" d="M984 560V262q0-9-9-9h-24"/><path stroke-width="3" d="M922 500V332q0-6-6-6h-14"/><path stroke-width="2" d="M888 470V370q0-4-4-4h-9"/></g>
-<g fill="url(#h)"><circle cx="1040" cy="118" r="150"/><circle cx="942" cy="254" r="90"/><circle cx="898" cy="327" r="54"/><circle cx="872" cy="367" r="34"/></g>
-<g fill="#ffe7c4"><ellipse cx="1040" cy="118" rx="24" ry="7"/><ellipse cx="942" cy="254" rx="14" ry="4"/><ellipse cx="898" cy="327" rx="8" ry="2.6"/><ellipse cx="872" cy="367" rx="5" ry="1.8"/></g>
-<g fill="#ff5a4a"><circle cx="852" cy="444" r="3"/><circle cx="868" cy="444" r="3"/></g>
-</svg>
+<div class="ciel"></div>
 <div class="dans">
 <nav><b>My Drivers</b><a href="https://github.com/Ir0niK1/My-Drivers">GitHub</a><button id="langue" type="button"><span lang="fr">English</span><span lang="en">Français</span></button></nav>
 <h1><span lang="fr">Tous les pilotes de ton PC, à jour en un clic</span><span lang="en">Every driver on your PC, updated in one click</span></h1>
-<p class="intro"><span lang="fr">My Drivers trouve les composants de ton PC, va chercher leurs pilotes chez les fabricants et les installe. Tes logiciels courants aussi.</span><span lang="en">My Drivers finds the parts in your PC, gets their drivers from the manufacturers and installs them. Your everyday apps too.</span></p>
+<p class="intro"><span lang="fr">My Drivers trouve les composants de ton PC, va chercher leurs pilotes à la source et les installe. Tes logiciels courants aussi.</span><span lang="en">My Drivers finds the parts in your PC, gets their drivers from the source and installs them. Your everyday apps too.</span></p>
 <a class="bouton" href="https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe"><span lang="fr">Télécharger pour Windows</span><span lang="en">Download for Windows</span></a>
 <p class="note"><span lang="fr">Gratuit, un seul fichier. Windows 10 ou 11, 64 bits.</span><span lang="en">Free, a single file. Windows 10 or 11, 64-bit.</span></p>
-<img lang="fr" class="fenetre" src="accueil-fr.png" width="1040" height="680" alt="My Drivers propose 5 mises à jour, avec un bouton Tout mettre à jour">
-<img lang="en" class="fenetre" src="accueil-en.png" width="1040" height="680" alt="My Drivers offers 5 updates, with an Update everything button">
+<img lang="fr" class="fenetre" src="accueil-fr.jpg" width="1872" height="1224" alt="My Drivers propose 5 mises à jour, avec un bouton Tout mettre à jour"><img lang="en" class="fenetre" src="accueil-en.jpg" width="1872" height="1224" alt="My Drivers offers 5 updates, with an Update everything button">
 </div>
 </header>
 <main>
 <section><div class="dans">
-<h2><span lang="fr">Rien ne s'installe sans ton clic</span><span lang="en">Nothing is installed without your click</span></h2>
-<dl class="points">
-<div><dt><span lang="fr">Un retour en arrière</span><span lang="en">A way back</span></dt><dd><span lang="fr">L'ancien pilote est copié avant chaque mise à jour, s'il reste au moins 8 Go libres. Tu le remets sans Internet.</span><span lang="en">The older driver is copied before each update, if at least 8 GB are free. You can restore it without internet.</span></dd></div>
-<div><dt><span lang="fr">Un test après</span><span lang="en">A check afterwards</span></dt><dd><span lang="fr">L'application vérifie que le son, le réseau et le Bluetooth répondent encore.</span><span lang="en">The app checks that sound, network and Bluetooth still respond.</span></dd></div>
-<div><dt><span lang="fr">Pas trop vite</span><span lang="en">Not too fast</span></dt><dd><span lang="fr">Un pilote tout juste sorti attend une semaine, le temps que ses bugs soient connus.</span><span lang="en">A brand new driver waits a week, until its bugs are known.</span></dd></div>
-<div><dt><span lang="fr">Au bon moment</span><span lang="en">At the right time</span></dt><dd><span lang="fr">Rien ne s'installe sur batterie. Si un jeu est ouvert, elle te prévient d'abord.</span><span lang="en">Nothing is installed on battery. If a game is open, it warns you first.</span></dd></div>
-<div><dt><span lang="fr">Des fichiers contrôlés</span><span lang="en">Checked files</span></dt><dd><span lang="fr">Les pilotes viennent de sites officiels, et leur signature est vérifiée avant l'installation.</span><span lang="en">Drivers come from official sites, and their signature is checked before installing.</span></dd></div>
-<div><dt><span lang="fr">Rien n'est envoyé</span><span lang="en">Nothing is sent</span></dt><dd><span lang="fr">Pas de compte, pas de publicité, pas de statistiques. Pour trouver un pilote, seul le modèle du composant est demandé au fabricant ou à Microsoft.</span><span lang="en">No account, no ads, no statistics. To find a driver, only the part's model is looked up with the manufacturer or Microsoft.</span></dd></div>
-</dl>
+<h2><span lang="fr">Tu lui confies ton PC. Il en prend soin.</span><span lang="en">You trust it with your PC. It takes care of it.</span></h2>
+<p class="sous"><span lang="fr">Rien ne s'installe sans ton clic, et l'ancien pilote est gardé quand c'est possible.</span><span lang="en">Nothing is installed without your click, and the older driver is kept when possible.</span></p>
+<div class="cartes">
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 2.8c.3 7.7-2.5 12.7-7.5 15.2-5-2.5-7.800-7.500-7.500-15.200z"/><path d="M8.800 12l2.400 2.300 4.100-4.700"/></svg><h3><span lang="fr">Des fichiers contrôlés</span><span lang="en">Checked files</span></h3><p><span lang="fr">Les pilotes viennent de sites officiels, et leur signature est vérifiée avant l'installation.</span><span lang="en">Drivers come from official sites, and their signature is checked before installing.</span></p></div>
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.500l-4 4 4 4M4 8.500h10.500a5.500 5.500 0 010 11H8"/></svg><h3><span lang="fr">Un retour en arrière</span><span lang="en">A way back</span></h3><p><span lang="fr">L'ancien pilote est copié avant chaque mise à jour, s'il reste au moins 8 Go libres. Tu le remets sans Internet.</span><span lang="en">The older driver is copied before each update, if at least 8 GB are free. You can restore it without internet.</span></p></div>
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M8 12.200l2.900 2.800L16 9.200"/></svg><h3><span lang="fr">Un test après</span><span lang="en">A check afterwards</span></h3><p><span lang="fr">L'application vérifie que l'écran, le son, le réseau et le Bluetooth répondent encore.</span><span lang="en">The app checks that the screen, sound, network and Bluetooth still respond.</span></p></div>
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3.500 2"/></svg><h3><span lang="fr">Pas trop vite</span><span lang="en">Not too fast</span></h3><p><span lang="fr">Un pilote tout juste sorti attend une semaine, le temps que ses bugs soient connus.</span><span lang="en">A brand new driver waits a week, until its bugs are known.</span></p></div>
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="7.500" width="16.500" height="9" rx="2.500"/><path d="M21.500 10.500v3M6 10.500v3M9.500 10.500v3"/></svg><h3><span lang="fr">Au bon moment</span><span lang="en">At the right time</span></h3><p><span lang="fr">Rien ne s'installe sur batterie. Si un jeu est ouvert, elle te prévient d'abord.</span><span lang="en">Nothing is installed on battery. If a game is open, it warns you first.</span></p></div>
+<div class="carte"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V7.800a4 4 0 018 0v2.700"/></svg><h3><span lang="fr">Rien n'est envoyé</span><span lang="en">Nothing is sent</span></h3><p><span lang="fr">Pas de compte, pas de publicité, pas de statistiques. Seul le modèle du composant est demandé au fabricant ou à Microsoft.</span><span lang="en">No account, no ads, no statistics. Only the part's model is looked up with the manufacturer or Microsoft.</span></p></div>
+</div>
 </div></section>
-<section class="route"><div class="dans deux">
-<div><h2><span lang="fr">Un PC lent ne vient pas toujours des pilotes</span><span lang="en">A slow PC isn't always about drivers</span></h2>
-<p><span lang="fr">Le bilan de santé regarde l'état des disques, la place libre, les écrans bleus récents, la mémoire, la batterie et les températures que Windows connaît. Il explique tout en phrases simples et ne répare rien tout seul.</span><span lang="en">The health check looks at your drives, free space, recent blue screens, memory, battery and the temperatures Windows knows about. It explains everything in plain sentences and doesn't fix anything by itself.</span></p></div>
-<div><img lang="fr" class="fenetre" loading="lazy" src="sante-fr.png" width="1280" height="720" alt="Écran Santé du PC"><img lang="en" class="fenetre" loading="lazy" src="sante-en.png" width="1280" height="720" alt="PC health screen"></div>
+<section><div class="dans">
+<div class="deux">
+<div><h2><span lang="fr">Tu gardes la main</span><span lang="en">You stay in control</span></h2><p class="sous"><span lang="fr">Chaque mise à jour dit ce qui change et d'où elle vient. Décoche ce que tu ne veux pas. Les BIOS et les firmwares ne sont jamais installés d'office.</span><span lang="en">Each update says what changes and where it comes from. Untick what you don't want. BIOS and firmware are never installed by default.</span></p></div>
+<div><img lang="fr" class="fenetre" loading="lazy" src="choisir-fr.jpg" width="1872" height="1224" alt="La liste des mises à jour à cocher et les composants du PC"><img lang="en" class="fenetre" loading="lazy" src="choisir-en.jpg" width="1872" height="1224" alt="The list of updates to tick and the parts of the PC"></div>
+</div>
+<div class="deux envers">
+<div><h2><span lang="fr">Un PC lent ne vient pas toujours des pilotes</span><span lang="en">A slow PC isn't always about drivers</span></h2><p class="sous"><span lang="fr">Le bilan de santé regarde les disques, la mémoire, les écrans bleus récents, la batterie, et repère un écran ou une mémoire réglés trop bas. Il explique tout en phrases simples et ne répare rien tout seul.</span><span lang="en">The health check looks at drives, memory, recent blue screens and battery, and spots a screen or memory set too low. It explains everything in plain sentences and doesn't fix anything by itself.</span></p></div>
+<div><img lang="fr" class="fenetre" loading="lazy" src="sante-fr.jpg" width="1872" height="1224" alt="Le bilan de santé, avec un cadran par point à regarder"><img lang="en" class="fenetre" loading="lazy" src="sante-en.jpg" width="1872" height="1224" alt="The health check, with one dial per thing to look at"></div>
+</div>
+<div class="deux">
+<div><h2><span lang="fr">La fiche de ton PC, prête à copier</span><span lang="en">Your PC sheet, ready to copy</span></h2><p class="sous"><span lang="fr">Tous tes composants sur une page, pour demander de l'aide ou vendre le PC. Sans numéro de série ni ton nom.</span><span lang="en">All your parts on one page, to ask for help or sell the PC. No serial number, no name.</span></p></div>
+<div><img lang="fr" class="fenetre" loading="lazy" src="fiche-fr.jpg" width="1872" height="1224" alt="La fiche du PC : processeur, carte graphique, mémoire et le reste"><img lang="en" class="fenetre" loading="lazy" src="fiche-en.jpg" width="1872" height="1224" alt="The PC sheet: processor, graphics card, memory and the rest"></div>
+</div>
 </div></section>
 <section><div class="dans">
 <h2><span lang="fr">D'où viennent les mises à jour</span><span lang="en">Where updates come from</span></h2>
-<table>
-<tr><td>NVIDIA</td><td><span lang="fr">Cartes graphiques GeForce</span><span lang="en">GeForce graphics cards</span></td></tr>
-<tr><td>Intel</td><td><span lang="fr">Wi-Fi, Bluetooth et graphique</span><span lang="en">Wi-Fi, Bluetooth and graphics</span></td></tr>
-<tr><td>AMD</td><td><span lang="fr">Cartes Radeon et chipset Ryzen. La fenêtre d'AMD s'ouvre, il faut y cliquer.</span><span lang="en">Radeon cards and Ryzen chipset. AMD's window opens and needs your clicks.</span></td></tr>
-<tr><td>ASUS</td><td><span lang="fr">Son et réseau de ses cartes mères</span><span lang="en">Sound and network on its motherboards</span></td></tr>
-<tr><td>Microsoft</td><td><span lang="fr">Chipset Intel, autres composants (catalogue, Windows Update) et logiciels courants (winget)</span><span lang="en">Intel chipset, other parts (catalog, Windows Update) and everyday apps (winget)</span></td></tr>
-</table>
-<p class="note"><span lang="fr">MSI et Gigabyte n'autorisent pas les applications à chercher sur leur site. Pour leurs cartes mères, My Drivers ouvre leur outil ou leur page officielle.</span><span lang="en">MSI and Gigabyte don't let apps search their sites. For their motherboards, My Drivers opens their official tool or page.</span></p>
+<dl class="liste">
+<div><dt>NVIDIA</dt><dd><span lang="fr">Cartes graphiques GeForce</span><span lang="en">GeForce graphics cards</span></dd></div>
+<div><dt>Intel</dt><dd><span lang="fr">Wi-Fi, Bluetooth et graphique</span><span lang="en">Wi-Fi, Bluetooth and graphics</span></dd></div>
+<div><dt>AMD</dt><dd><span lang="fr">Cartes Radeon et chipset Ryzen. La fenêtre d'AMD s'ouvre, il faut y cliquer.</span><span lang="en">Radeon cards and Ryzen chipset. AMD's window opens and needs your clicks.</span></dd></div>
+<div><dt>ASUS</dt><dd><span lang="fr">Son, réseau et Bluetooth de ses cartes mères</span><span lang="en">Sound, network and Bluetooth on its motherboards</span></dd></div>
+<div><dt>Microsoft</dt><dd><span lang="fr">Chipset Intel, autres composants (catalogue, Windows Update) et logiciels courants (winget)</span><span lang="en">Intel chipset, other parts (catalog, Windows Update) and everyday apps (winget)</span></dd></div>
+<div><dt>MSI, Gigabyte</dt><dd><span lang="fr">Ils refusent les applications sur leur site : My Drivers ouvre leur outil ou leur page officielle.</span><span lang="en">They don't let apps search their sites: My Drivers opens their official tool or page.</span></dd></div>
+</dl>
 </div></section>
-<section class="jour"><div class="dans">
+<section><div class="dans">
 <h2><span lang="fr">Au premier lancement</span><span lang="en">The first time you open it</span></h2>
-<ol lang="fr"><li>Windows peut afficher « Windows a protégé votre ordinateur », car l'application n'est pas encore signée. Si tu l'as bien téléchargée ici, choisis « Informations complémentaires », puis « Exécuter quand même ».</li><li>Accepte la demande administrateur : elle est nécessaire pour installer des pilotes.</li><li>Lis l'accueil, puis lance l'analyse. Elle peut prendre quelques minutes.</li></ol>
-<ol lang="en"><li>Windows may show “Windows protected your PC”, because the app isn't signed yet. If you did download it here, choose “More info”, then “Run anyway”.</li><li>Accept the administrator prompt: it's needed to install drivers.</li><li>Read the welcome screen, then start the scan. It can take a few minutes.</li></ol>
-<p><span lang="fr">Pour la retirer : décoche la vérification mensuelle dans « Options », puis supprime le fichier et le dossier <code>C:\ProgramData\MyDrivers</code>. Ce dossier contient aussi les anciens pilotes gardés.</span><span lang="en">To remove it: turn off the monthly check in “Options”, then delete the file and the folder <code>C:\ProgramData\MyDrivers</code>. That folder also holds the older drivers.</span></p>
+<ol>
+<li><b><span lang="fr">Windows peut hésiter</span><span lang="en">Windows may hesitate</span></b><span lang="fr">Il peut afficher « Windows a protégé votre ordinateur », car l'application n'est pas encore signée. Si tu l'as bien téléchargée ici, choisis « Informations complémentaires », puis « Exécuter quand même ».</span><span lang="en">It may show “Windows protected your PC”, because the app isn't signed yet. If you did download it here, choose “More info”, then “Run anyway”.</span></li>
+<li><b><span lang="fr">Accepte la demande administrateur</span><span lang="en">Accept the administrator prompt</span></b><span lang="fr">Elle est nécessaire pour installer des pilotes.</span><span lang="en">It's needed to install drivers.</span></li>
+<li><b><span lang="fr">Lance l'analyse</span><span lang="en">Start the scan</span></b><span lang="fr">Elle peut prendre quelques minutes. Rien n'est installé pendant ce temps.</span><span lang="en">It can take a few minutes. Nothing is installed meanwhile.</span></li>
+</ol>
+<p class="note"><span lang="fr">Pour la retirer : éteins la recherche mensuelle dans « Options », puis supprime le fichier et le dossier <code>C:\ProgramData\MyDrivers</code>. Ce dossier contient aussi les anciens pilotes gardés.</span><span lang="en">To remove it: turn off the monthly check in “Options”, then delete the file and the folder <code>C:\ProgramData\MyDrivers</code>. That folder also holds the older drivers.</span></p>
+</div></section>
+<section class="fin"><div class="dans">
+<h2><span lang="fr">Et le jour se lève</span><span lang="en">And the sun comes up</span></h2>
+<a class="bouton" href="https://github.com/Ir0niK1/My-Drivers/raw/main/MyDrivers.exe"><span lang="fr">Télécharger pour Windows</span><span lang="en">Download for Windows</span></a>
+<p class="note"><span lang="fr">Gratuit, un seul fichier. Windows 10 ou 11, 64 bits.</span><span lang="en">Free, a single file. Windows 10 or 11, 64-bit.</span></p>
+<img lang="fr" class="fenetre" loading="lazy" src="fin-fr.jpg" width="1872" height="1224" alt="La route au lever du jour, une fois les 5 mises à jour installées"><img lang="en" class="fenetre" loading="lazy" src="fin-en.jpg" width="1872" height="1224" alt="The road at dawn, once the 5 updates are installed">
 </div></section>
 </main>
-<footer><div class="dans"><span lang="fr">My Drivers n'est lié à aucun des fabricants cités. Leurs noms leur appartiennent. Logiciel libre, licence GPL, sans garantie.</span><span lang="en">My Drivers isn't affiliated with any of the manufacturers named here. Their names belong to them. Free software, GPL license, no warranty.</span></div></footer>
+<footer><div class="dans"><span lang="fr">My Drivers n'est lié à aucun des fabricants cités. Leurs noms leur appartiennent. Les images viennent du mode démonstration de l'application. Logiciel libre, licence GPL, sans garantie.</span><span lang="en">My Drivers isn't affiliated with any of the manufacturers named here. Their names belong to them. The pictures come from the app's demo mode. Free software, GPL license, no warranty.</span></div></footer>
 <script>
 {
   const r = document.documentElement;

@@ -4,3 +4,4 @@
 *.ico binary
 *.exe binary
 *.ttf binary
+*.ids -text

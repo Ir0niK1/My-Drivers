@@ -34,6 +34,12 @@ namespace MesPilotes
         public static string Jour(DateTime d) { return d.ToString(T("dd/MM/yyyy", "d MMM yyyy"), CultureInfo.InvariantCulture); }
         public static string Heure(DateTime d) { return Jour(d) + d.ToString(" HH:mm", CultureInfo.InvariantCulture); }
 
+        /// <summary>Relit ce qu'a écrit Heure, dans une langue ou dans l'autre.</summary>
+        public static DateTime? LireHeure(string s)
+        {
+            DateTime d; return DateTime.TryParseExact(s, new[] { "dd/MM/yyyy HH:mm", "d MMM yyyy HH:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
+        }
+
         // Les catégories et les sources servent aussi de repères dans le code : elles y restent en français et sont traduites à l'affichage.
         static readonly Dictionary<string, string> Mots = new Dictionary<string, string>
         {

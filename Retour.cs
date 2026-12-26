@@ -70,7 +70,7 @@ namespace MesPilotes
         public static Sauvegarde Preparer(MajPilote m)
         {
             var avec = m.Appareils.Where(p => p.Inf != "" && p.Ids.Count > 0 && p.Etat != Etat.Probleme).ToList();
-            if (avec.Count == 0) return null;
+            if (avec.Count == 0 || (m.Propre && avec.All(p => Fabricants.Comparer(p.Version, m.Version) == 0))) return null;   // même version : la vraie copie d'avant doit rester
             if (new DriveInfo(Path.GetPathRoot(Dossiers.Racine)).AvailableFreeSpace < 8L << 30) return null;
             Dossiers.Preparer();
             var s = new Sauvegarde { Id = Guid.NewGuid().ToString("N"), Nom = avec[0].Nom, Source = m.Source, Avant = avec[0].Version, Apres = m.Version, Titre = m.Titre, Date = L.Heure(DateTime.Now) };

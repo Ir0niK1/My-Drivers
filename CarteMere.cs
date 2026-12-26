@@ -35,6 +35,14 @@ namespace MesPilotes
             var liste = Demander("GetPDDrivers?website=global&pdid=" + Uri.EscapeDataString(id) + "&pdhashedid=" + Uri.EscapeDataString(hash) + "&model=" + Uri.EscapeDataString(a.ModeleCarte)
                 + "&osid=" + (a.Build >= 22000 ? "52" : "45") + "&cpu=");
             Ajouter(liste, a);
+            a.DernierBios = LireBios(Demander("GetPDBIOS?website=global&pdid=" + Uri.EscapeDataString(id) + "&pdhashedid=" + Uri.EscapeDataString(hash) + "&model=" + Uri.EscapeDataString(a.ModeleCarte) + "&cpu="));
+        }
+
+        /// <summary>La version de BIOS publiée la plus récente, hors versions d'essai. Sert à prévenir : elle n'est jamais téléchargée.</summary>
+        public static string LireBios(object resultat)
+        {
+            return Fabricants.Suite(Fabricants.Champ(resultat, "Obj")).Where(g => Fabricants.Chaine(g, "Name") == "BIOS").SelectMany(g => Fabricants.Suite(Fabricants.Champ(g, "Files")))
+                .Where(f => Fabricants.Chaine(f, "IsRelease") == "1").Select(f => Fabricants.Chaine(f, "Version").Trim()).Where(v => Regex.IsMatch(v, @"^\d{3,5}$")).OrderByDescending(int.Parse).FirstOrDefault() ?? "";
         }
 
         /// <summary>Le nom doit être exactement celui de la carte : « WIFI » ou « II » changent les composants.</summary>

@@ -23,7 +23,7 @@ namespace MesPilotes
     /// <summary>Téléchargements : seulement depuis les serveurs officiels de chaque source.</summary>
     public static class Reseau
     {
-        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.6";
+        const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MyDrivers/2.9";
 
         public static readonly string[] Nvidia = { "nvidia.com", "geforce.com" };
         public static readonly string[] Intel = { "intel.com" };
@@ -273,19 +273,21 @@ namespace MesPilotes
             return new MajPilote
             {
                 Source = "NVIDIA", Version = v, Titre = L.T("Carte graphique NVIDIA ", "NVIDIA graphics card ") + v, Url = url, Domaines = Reseau.Nvidia, Editeur = "NVIDIA",
-                Sortie = Jour(Chaine(info, "ReleaseDateTime")), Mode = ModeInstall.Programme, Arguments = "-s -noreboot -noeula", CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 1 }
+                Sortie = Jour(Chaine(info, "ReleaseDateTime")), Mode = ModeInstall.Programme, Arguments = "-s -noreboot -noeula", Nouveautes = MesPilotes.Nouveautes.Nvidia(Uri.UnescapeDataString(Chaine(info, "ReleaseNotes"))), Page = PageSure(Uri.UnescapeDataString(Chaine(info, "DetailsURL")), Reseau.Nvidia), CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 1 }
             };
         }
 
         static void ChercherNvidia(Analyse a, Composant gpu)
         {
             string id = CarteNvidia(Reseau.Texte(NvidiaListe, Reseau.Nvidia, null), gpu.Nom);
+            if (id == null) { string vrai = Inconnu.Nom(gpu); if (vrai != "") id = CarteNvidia(Reseau.Texte(NvidiaListe, Reseau.Nvidia, null), vrai); }   // Windows tout neuf : la carte n'a pas encore son nom
             if (id == null) throw new InvalidOperationException(L.T("carte « ", "card “") + gpu.Nom + L.T(" » absente de sa liste", "” is not on its list"));
             string os = a.Build >= 22000 ? "135" : "57";
             var m = LireNvidia(Reseau.Texte(string.Format(NvidiaPilote, id, os), Reseau.Nvidia, null));
             if (m == null) throw new InvalidOperationException(L.T("aucun pilote trouvé pour cette carte", "no driver found for this card"));
+            m.Ids = Precis(gpu.Ids); a.Graphique = m;
             if (gpu.Etat != Etat.Probleme && Comparer(m.Version, gpu.Version) <= 0) { a.AJour.UnionWith(Precis(gpu.Ids)); return; }
-            m.Ids = Precis(gpu.Ids); a.Mises.Add(m);
+            a.Mises.Add(m);
         }
 
         // ---------------------------------------------------------------- Intel
@@ -334,7 +336,7 @@ namespace MesPilotes
                         parPilote[p] = new MajPilote
                         {
                             Source = "Intel", Version = v, Titre = (nom == "" ? L.T("Pilote Intel", "Intel driver") : nom) + " " + v, Taille = taille, Url = url, Domaines = Reseau.Intel,
-                            Editeur = "Intel", Empreinte = hash, Sortie = Jour(Chaine(paquet, "DisplayReleaseDate")), Mode = ModeInstall.Programme, Arguments = ArgumentsIntel(url, Chaine(paquet, "InstallOptions")),
+                            Editeur = "Intel", Empreinte = hash, Sortie = Jour(Chaine(paquet, "DisplayReleaseDate")), Mode = ModeInstall.Programme, Page = PageSure(Chaine(paquet, "Url"), Reseau.Intel), Arguments = ArgumentsIntel(url, Chaine(paquet, "InstallOptions")),
                             CodesOk = new[] { 0 }, CodesRedemarrage = new[] { 3010, 1641, 14 }
                         };
                     }
@@ -401,8 +403,13 @@ namespace MesPilotes
             var m = LireAmd(Reseau.Texte(AmdPage, Reseau.Amd, null));
             if (m == null) throw new InvalidOperationException(L.T("lien de téléchargement introuvable", "download link not found"));
             if (gpu.Etat != Etat.Probleme && a.VersionAmd != "" && Comparer(m.Version, a.VersionAmd) <= 0) { a.AJour.UnionWith(Precis(gpu.Ids)); return; }
+            m.Page = MesPilotes.Nouveautes.PageAmd(m.Version);
+            try { m.Nouveautes = MesPilotes.Nouveautes.Amd(Reseau.Texte(m.Page, Reseau.Amd, null)); } catch (Exception) { m.Page = ""; }   // les notes manquent parfois : sans gravité
             m.Ids = Precis(gpu.Ids); a.Mises.Add(m);
         }
+
+        /// <summary>Un lien n'est montré que s'il mène chez le fabricant.</summary>
+        static string PageSure(string url, string[] domaines) { return Reseau.HoteOfficiel(url, domaines) ? url : ""; }
 
         // ---------------------------------------------------------------- Catalogue Microsoft (pilotes déposés par les fabricants)
 
