@@ -115,6 +115,7 @@ namespace MesPilotes
         float progres = -1, jour = 0, jourVise = 0;
         const double Allure = 16;                                          // mètres par seconde : on roule en ville
         double route = Film.Arrets[0], vitesse = 0, arret = -1, freinage = 1;       // vitesse : de 0 à 1
+        float noir;                                                        // de 0 à 1 : fondu au noir quand l'endroit où s'arrêter est loin
         bool roule;
         DateTime derniere = DateTime.Now;
 
@@ -283,12 +284,20 @@ namespace MesPilotes
         bool Avance { get { return jour <= 0 && (roule || (Anime && jourVise <= 0 && (DateTime.Now - dernierRegard).TotalMinutes < 2)); } }
 
         /// <summary>Plus rien ne bouge, à part la pluie.</summary>
-        bool Pose { get { return vitesse == 0 && !Avance && jour == jourVise && montee == monteeVisee && apparition >= 1; } }
+        bool Pose { get { return vitesse == 0 && noir == 0 && !Avance && jour == jourVise && montee == monteeVisee && apparition >= 1; } }
 
         /// <summary>Fait passer un petit moment : la voiture, la lumière, la pluie, la page qui monte ou descend.</summary>
         void Avancer(double dt)
         {
-            if (Avance)
+            bool coupure = !Avance && vitesse > 0 && arret < 0 && Film.Arret(route + 34) - route > 110;
+            noir = coupure ? Math.Min(1, noir + (float)dt / 0.5f) : Math.Max(0, noir - (float)dt / 0.9f);
+            if (coupure)
+            {
+                // Comme au cinéma : un fondu au noir, et on est presque arrivé.
+                route += vitesse * Allure * dt;
+                if (noir >= 1) route = Film.Arret(route + 34) - 55;
+            }
+            else if (Avance)
             {
                 arret = -1; vitesse = vitesse > 0.985 ? 1 : vitesse + (1 - vitesse) * Math.Min(1, dt * 1.6);
                 // À pleine vitesse, exactement une image de la route à chaque fois : aucune n'est répétée ni sautée.
@@ -337,7 +346,7 @@ namespace MesPilotes
             if (moment.Logo == null) moment.Logo = Couche(P(377), P(89), g => { using (var b = new SolidBrush(Decor.Rose)) g.DrawString("My Drivers", F("Yellowtail", 34), b, P(Bord), P(13), StringFormat.GenericTypographic); });
             if (moment.Accueil == null) { moment.Accueil = Couche(ClientSize.Width, ClientSize.Height, Textes); moment.Accueil.Ombrer(Sol - P(8), P(8)); }
             float m = Aller(montee);
-            moment.Route = route; moment.Vitesse = (float)vitesse; moment.Jour = Decor.Doux(jour); moment.Monte = m; moment.Progres = progres;
+            moment.Route = route; moment.Vitesse = (float)vitesse; moment.Jour = Decor.Doux(jour); moment.Monte = m; moment.Progres = progres; moment.Noir = Decor.Doux(noir);
             moment.ForceAccueil = Math.Max(0, 1 - 2.4f * m) * Decor.Doux(apparition); moment.ForcePage = Decor.Doux((m - 0.25f) / 0.6f);
             decor.Dessiner(toile, moment, !scene);
             foreach (Control c in Controls)

@@ -112,6 +112,7 @@ namespace MesPilotes
     public class Moment
     {
         public double Route;                       // mètres parcourus
+        public float Noir;                         // de 0 à 1 : fondu au noir de la route
         public float Vitesse, Jour, Progres = -1;  // de 0 à 1 ; Progres -1 : pas de barre
         public float Monte;                        // 0 : accueil, 1 : le tableau de bord est remonté et porte une page
         public Calque Logo, Accueil, Page;
@@ -207,10 +208,10 @@ namespace MesPilotes
         /// <summary>Compose l'image dans la toile. tout : la fenêtre entière ; sinon seulement ce qui bouge.</summary>
         public void Dessiner(Toile toile, Moment m, bool tout)
         {
-            float sol = Sol(m.Monte), galbe = Galbe * ech, ou; bool froid; float lampe = Passage(m.Route, out ou, out froid) * (1 - m.Jour);
+            float sol = Sol(m.Monte), galbe = Galbe * ech, ou; bool froid; float lampe = Passage(m.Route, out ou, out froid) * (1 - m.Jour) * (1 - m.Noir);
             for (int x = 0; x < large; x++) { float t = (x + 0.5f) / large; courbe[x] = sol + galbe * (1 - 4 * t * (1 - t)); }
             int lignes = Math.Min(vh, (int)Math.Ceiling((sol + galbe + 1) / pas) + 1);
-            Paysage(film.Vue(m.Route, m.Vitesse < 0.7f, m.Jour, m.Attendre), lignes, Montee(m.Monte), ou, lampe, froid, m.Jour);
+            Paysage(film.Vue(m.Route, m.Vitesse < 0.7f, m.Jour, m.Attendre), lignes, Montee(m.Monte), ou, lampe, froid, m.Jour, 1 - m.Noir);
             Reduire(lignes);
             pluie.Dessiner(vue, petite, pl, (lignes + 3) / 4, lignes);
 
@@ -234,9 +235,9 @@ namespace MesPilotes
         float Montee(float monte) { return (0.64f * Film.H * zoom - coupe - 121 * ech / pas) * monte; }
 
         /// <summary>La route, agrandie à la taille de la fenêtre, assombrie là où il y a du texte, avec le reflet des lampadaires sur le verre.</summary>
-        void Paysage(int[] film, int lignes, float monte, float ou, float lampe, bool froid, float jour)
+        void Paysage(int[] film, int lignes, float monte, float ou, float lampe, bool froid, float jour, float clair)
         {
-            for (int x = 0; x < vl; x++) ombre[x] = ombreX[x] + (int)((228 - ombreX[x]) * 0.6f * jour);   // au matin, il fait plus clair partout
+            for (int x = 0; x < vl; x++) ombre[x] = (int)((ombreX[x] + (228 - ombreX[x]) * 0.6f * jour) * clair);   // au matin, il fait plus clair partout
             // Le reflet : une bande oblique, à peine visible, qui traverse le pare-brise avec chaque lampadaire.
             float centre = (1.25f - 1.5f * ou) * vl, largeur = 0.10f * vl;
             for (int i = 0; i < reflet.Length; i++)
