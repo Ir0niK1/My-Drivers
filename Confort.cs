@@ -124,6 +124,7 @@ namespace MesPilotes
             var s = new StringBuilder(Moteur.Rapport(a));
             if (histoire.Count > 0) { s.AppendLine(); s.AppendLine(L.T("Dernières installations :", "Latest installations:")); foreach (var e in histoire.Take(15)) s.AppendLine("- " + e.Nom + L.T(" : ", ": ") + Historique.Phrase(e)); }
             if (bilan != "") { s.AppendLine(); s.AppendLine(L.T("Dernier résultat :", "Latest result:")); s.AppendLine(bilan); }
+            if (!string.IsNullOrEmpty(Film.Souci)) s.AppendLine(L.T("Vidéo de la route : ", "Road video: ") + Film.Souci);
             if (Peinture.Incidents.Length > 0) { s.AppendLine(); s.AppendLine(L.T("Affichage :", "Display:")); foreach (var i in Peinture.Incidents) s.AppendLine("- " + i); }
             return Nettoyer(s.ToString(), Environment.UserName, Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }

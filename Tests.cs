@@ -345,18 +345,17 @@ static class Tests
             double arret = Film.Arrets[0]; int[] nuit = a(arret), suite = a(arret + 3), tour = a(arret + Film.Longueur);
             V(Film.Souci == "", "route : la vidéo se lit " + Film.Souci);
             V(nuit.SequenceEqual(tour) && !nuit.SequenceEqual(suite) && !film.Vue(arret, true, 1, true).SequenceEqual(nuit), "route : boucle et lever du jour");
-            if (Film.Autre == null)   // PROVISOIRE : le film d'essai porte son numéro en code-barres
-            {
-                Func<int[], int> code = p => { int n = 0; for (int k = 0; k < 11; k++) if ((p[50 * 1920 + k * 100 + 50] & 255) > 128) n |= 1 << k; return n; };
-                int faux = 0; string ex = ""; var h = System.Diagnostics.Stopwatch.StartNew();
-                for (int i = 1300; i < 1440 + 300; i++) { int n = code(film.Vue(i / 2.0, false, 0, true)); if (n != i % 1440) { faux++; if (ex.Length < 200) ex += " " + i + ":" + n; } }
-                long t1 = h.ElapsedMilliseconds; foreach (int i in new[] { 700, 80, 1439, 0, 333 }) { int n = code(film.Vue(i / 2.0, false, 0, true)); if (n != i) { faux++; ex += " saut " + i + ":" + n; } }
-                Console.WriteLine("::notice title=Code::" + faux + " fausses" + ex + ", 440 images en " + t1 + " ms, couleur " + film.Vue(166.5, false, 0, true)[150 * 1920 + 100].ToString("x"));
-            }
+            if (Film.Autre == null)   // chaque arrêt de la vidéo doit tomber exactement sur son image fixe
+                foreach (int lieu in Film.Arrets)
+                {
+                    var fixe = (int[])typeof(Film).GetMethod("Fixe", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(film, new object[] { lieu * Film.ParMetre }); double ecart = 0; var image = a(lieu);
+                    for (int i = 0; i < fixe.Length; i += 7) ecart += Math.Abs((fixe[i] >> 8 & 255) - (image[i] >> 8 & 255));
+                    ecart = ecart * 7 / fixe.Length; Console.WriteLine("::notice title=Arret::" + lieu + " m, écart " + ecart.ToString("0.00")); V(ecart < 2, "route : la bonne image à " + lieu + " m");
+                }
             var d = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 90; i++) film.Vue(arret + i / 2.0, false, 0, true);
             Console.WriteLine("::notice title=Route::lecture d'une image : " + d.ElapsedMilliseconds / 90.0 + " ms");
         }
-        V(Film.Arret(0) == 40 && Film.Arret(41) == 130 && Film.Arret(700) == 760, "endroits où s'arrêter");
+        V(Film.Arret(0) == 40 && Film.Arret(41) == 400 && Film.Arret(700) == 760, "endroits où s'arrêter");
         float ou; bool froid;
         V(Decor.Averse(300) == 0 && Decor.Averse(400 + Film.Longueur) == 1 && Decor.Passage(300, out ou, out froid) > 0 && froid && Decor.Passage(29, out ou, out froid) > 0 && !froid, "pluie et lumières suivent le trajet");
 

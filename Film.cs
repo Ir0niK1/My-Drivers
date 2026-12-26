@@ -20,7 +20,7 @@ namespace MesPilotes
         public const int L = 1920, H = 800, Nombre = 1440, ParMetre = 2;   // deux images par mètre
         const double Cadence = 30;                                         // celle du fichier ; à l'écran, c'est la voiture qui décide
         /// <summary>Les endroits où la voiture peut s'arrêter, en mètres. Ces images existent aussi au matin.</summary>
-        public static readonly int[] Arrets = { 40, 130, 400, 490, 590, 680 };
+        public static readonly int[] Arrets = { 40, 400, 490, 590, 680 };
         public const int Tunnel = 210, Pont = 360, Longueur = Nombre / ParMetre;
 
         /// <summary>Pour les essais sans Windows : donne l'image n à la place de la vidéo.</summary>

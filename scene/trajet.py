@@ -2,7 +2,7 @@
 
   python trajet.py sortie/ --images 0-1439 --large 1920 --echantillons 96 --gpu   le trajet entier, une image tous les 50 cm
   python trajet.py sortie/ --images 80,480,800,1180 --large 1280                  quelques vues fixes
-  python trajet.py sortie/ --images 80,260,800,980,1180,1360 --matin             les endroits où la voiture s'arrête, au petit matin
+  python trajet.py sortie/ --images 80,800,980,1180,1360 --matin             les endroits où la voiture s'arrête, au petit matin
 
     0 à 210 m  centre-ville    210 à 360 m  tunnel    360 à 570 m  pont suspendu    570 à 720 m  quartier calme
 
@@ -66,12 +66,12 @@ class N:
     def fin(s, surface, loin=1.0):
         """Ajoute la brume : plus c'est loin, plus ça se fond dans la lueur de la ville."""
         d = s.n("CameraData").outputs["View Distance"]
-        f = s.math("SUBTRACT", 1.0, s.math("EXPONENT", s.math("DIVIDE", d, -430.0 * loin)))
+        f = s.math("SUBTRACT", 1.0, s.math("EXPONENT", s.math("DIVIDE", d, -(900.0 if MATIN else 430.0) * loin)))
         z = s.n("SeparateXYZ"); s.lier(s.n("NewGeometry").outputs["Position"], z.inputs[0])
         h = s.math("EXPONENT", s.math("DIVIDE", s.math("MAXIMUM", z.outputs[2], 0.0), -85.0 if not MATIN else -120.0))
         c = s.n("MixRGB"); s.lier(h, c.inputs[0])
         c.inputs[1].default_value = (0.004, 0.013, 0.018, 1) if not MATIN else (0.16, 0.24, 0.27, 1)
-        c.inputs[2].default_value = (0.030, 0.026, 0.021, 1) if not MATIN else (0.85, 0.46, 0.22, 1)
+        c.inputs[2].default_value = (0.030, 0.026, 0.021, 1) if not MATIN else (0.80, 0.47, 0.30, 1)
         e = s.n("Emission"); s.lier(c.outputs[0], e.inputs[0])
         vue = s.n("LightPath").outputs["Is Camera Ray"]
         mel = s.n("MixShader"); s.lier(s.math("MULTIPLY", f, vue), mel.inputs[0]); s.lier(surface, mel.inputs[1]); s.lier(e.outputs[0], mel.inputs[2])
