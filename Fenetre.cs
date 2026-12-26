@@ -301,7 +301,8 @@ namespace MesPilotes
             {
                 arret = -1; vitesse = vitesse > 0.985 ? 1 : vitesse + (1 - vitesse) * Math.Min(1, dt * 1.6);
                 // À pleine vitesse, exactement une image de la route à chaque fois : aucune n'est répétée ni sautée.
-                route = vitesse == 1 ? (Math.Round(route * Film.ParMetre) + 1) / Film.ParMetre : route + vitesse * Allure * dt;
+                // Un PC trop lent en saute, pour garder la bonne allure.
+                route = vitesse == 1 ? (Math.Round(route * Film.ParMetre) + Math.Max(1, Math.Round(dt * Allure * Film.ParMetre - 0.1))) / Film.ParMetre : route + vitesse * Allure * dt;
             }
             else if (vitesse > 0)
             {
